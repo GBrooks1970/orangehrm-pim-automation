@@ -8,6 +8,68 @@ The journey under test is **adding an employee in PIM**: create a new employee, 
 they appear in the Employee List, and exercise the adjacent search, edit and delete
 operations plus the form's validation rules.
 
+## Development Workflow
+
+The project is resting. The [original roadmap](docs/implementation-plan.md)
+records earlier design. Use the current plan index for approval. Check the
+[QA strategy](docs/qa-strategy.md), [decisions](docs/adr/) and
+[dependency policy](docs/dependency-policy.md). Review dependency changes
+separately and recheck the base after any merge.
+
+When starting, resuming or delegating work, answer these questions.
+
+  - **What is current?** Reconcile the [backlog](docs/backlog.md), branch, PRs,
+    checks, latest handover and [plan index](docs/implementation-plans/_index.md).
+    Ask the maintainer for missing evidence. Resolve conflicts before proceeding.
+  - **Is a plan required?** Plan substantive changes, including dependencies and
+    documentation policy. Within existing authority, read-only investigation,
+    planning, meaning-preserving typos, factual status updates and routine records
+    are exempt. Record why an exemption applies. Keep all local checks.
+  - **Who approved this version?** Use the [template](docs/templates/implementation-plan.template.md).
+    Save the design, index it, present it in full and stop for explicit owner
+    approval. Record the decision and commit the approved plan and index before
+    implementation. Keep private evidence with the maintainer.
+  - **May work continue?** Check the item, version, scope, decision and approval
+    commit each time. A worklist or passing build cannot grant approval. Stop on
+    missing, stale, withdrawn or superseded authority. Respect all recorded holds.
+    For material changes link a new version and seek fresh approval. Unattended
+    workers must report the blocker and skip dependent work.
+
+### Project checks
+
+Use the [CI workflow](.github/workflows/ci.yml) for the exact steps and pins.
+
+Use Node 24.19.0 and `npm ci`. Run the following checks in order.
+
+```sh
+npm run test:compatibility
+npm run typecheck
+npm run test:unit
+npm audit --audit-level=high
+npm run test:target-contract
+npm run test:project-contract
+```
+
+Install
+Playwright Chromium and run `npm run test:ui-contract`.
+
+Follow the [run instructions](#run-instructions) on an isolated local target.
+Check Docker storage first. Require Compose health, `npm run test:readiness`,
+warm-up, `npm run test:api-contract` and `npm test`. Check non-empty scenario
+data and `npm run test:report`. Inspect the test result even if Pages deployed.
+Clean up the stack you created and preserve existing volumes.
+
+### Delivery and handover
+
+Work on a branch. Record the tested revision and every failed, blocked or skipped
+check alongside passing evidence. Open a draft PR within the agreed scope.
+The owner decides each merge separately. Verify the resulting main commit,
+CI and applicable Pages content before recording delivery. Append actual
+results and differences to the approved plan. Reconcile the index and affected
+records. For handover, cite
+[implementation logs](docs/implementation-logs/) and [walkthroughs](docs/walkthroughs/).
+State the next permitted action and outstanding owner decisions.
+
 ## Why this journey
 
 PIM is the heart of OrangeHRM. Adding an employee touches the parts that make a UI suite
