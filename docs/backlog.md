@@ -57,3 +57,20 @@ ORH-MAINT-01 restores Serenity 3.47.2 / Playwright 1.63.0 single-core alignment 
 future split-peer updates. ORH-MAINT-02 integrates the compatible dependency proposals and prevents
 empty-report publication, with merged-main CI and live publication verified. ORH-MAINT-03 removes the
 false employee-row absence during a table refresh, accepted on exact main.
+
+## Candidates (not authorised, 2026-12-13)
+
+Added from P-15 batch 2: the portfolio
+[verdict-script survey](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/portfolio-docs/PORTFOLIO_VERDICT_SCRIPT_NEGATIVE_CONTROLS_SURVEY_2026-12-12.md),
+read at `a033677`, routed under the owner-approved
+[batch 2 plan](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/docs/implementation-plans/2026-12-12_p15-phase1-batch2-sort-remaining-rows.md).
+Neither is started or authorised, neither counts towards **Outstanding** above, and the project stays
+resting. Each needs an implementation plan and owner approval first.
+
+| ID | Priority | Item | Status | Acceptance and dependency |
+|---|---|---|---|---|
+| ORH-CAND-01 | Medium | Prove "Verify report data exists" fails on an empty report folder | Candidate, not authorised | The inline CI step counts `scenario-*.json` files and fails at zero, which blocks render and publish. It is the guard ORH-MAINT-02 added against empty-report publication, but it has never been run against an empty or missing folder; the contract test only checks its text is present. Suggested: move the count into a small script the workflow calls, and test it with an empty folder, a missing folder and one valid file. |
+| ORH-CAND-02 | Low | Add bad-input tests to four contract and compatibility checks | Candidate, not authorised | `scripts/ci-report-contract.ts` has four mutated-workflow tests but no empty-workflow or missing-step case, and no test removes the `test "${count}" -gt 0` line. `scripts/playwright-compatibility.ts` is untested with no Serenity dependencies, missing lock entries or an empty lockfile. `scripts/verify-project-contract.ts` and `scripts/verify-local-target-contract.ts` have no test of their own. Suggested: one missing or empty-input case for each. |
+
+The survey's other OrangeHRM rows (the readiness gate and `npm audit --audit-level=high`) were closed
+by owner decision as an environment check and a tool threshold.
