@@ -20,8 +20,13 @@ const main = async (): Promise<void> => {
     const result = await waitForReadiness(
         async remainingMs => {
             const signal = AbortSignal.timeout(Math.max(1, Math.floor(remainingMs)));
-            await OrangeHrm.authenticate(signal);
-            return OrangeHrm.verifyEmployeeApiReady(signal);
+            try {
+                await OrangeHrm.authenticate(signal);
+                return await OrangeHrm.verifyEmployeeApiReady(signal);
+            } catch (error) {
+                OrangeHrm.resetSession();
+                throw error;
+            }
         },
         {
             timeoutMs: positiveMilliseconds('ORANGEHRM_READINESS_TIMEOUT_MS', 120_000),

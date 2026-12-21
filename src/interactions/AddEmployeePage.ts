@@ -1,15 +1,16 @@
 import { By, PageElement } from '@serenity-js/web';
 import { webUrl } from '../serenity.config';
+import { xpathLiteral } from './xpath';
 
 // The PIM "Add Employee" form. Selectors live here so an OrangeHRM restyle changes
 // one Interaction, never a feature file or a Task. The name inputs carry stable
 // `name` attributes; the rest of the Oxd form is addressed by its visible label,
 // which is the durable contract for a component library that hashes its classes.
 const inputByLabel = (label: string) =>
-    By.xpath(`//label[normalize-space(.)='${label}']/ancestor::div[contains(@class,'oxd-input-group')]//input`);
+    By.xpath(`//label[normalize-space(.)=${xpathLiteral(label)}]/ancestor::div[contains(@class,'oxd-input-group')]//input`);
 
 const errorUnderLabel = (label: string) =>
-    By.xpath(`//label[normalize-space(.)='${label}']/ancestor::div[contains(@class,'oxd-input-group')]` +
+    By.xpath(`//label[normalize-space(.)=${xpathLiteral(label)}]/ancestor::div[contains(@class,'oxd-input-group')]` +
         `//span[contains(@class,'oxd-input-field-error-message')]`);
 
 export const AddEmployeePage = {
