@@ -19,7 +19,8 @@ closes the browser.
 let browser: Browser;
 
 BeforeAll(async () => {
-    browser = await chromium.launch({ headless: process.env.HEADLESS !== 'false' });
+    assertLocalExecutionTarget(BASE_URL);
+    browser = await chromium.launch({ headless: (process.env.HEADLESS ?? 'true') === 'true' });
     await OrangeHrm.authenticate();   // admin session cookie, once per run (ADR-0003)
 });
 
@@ -36,10 +37,15 @@ Before(async () => {
 });
 
 After(async () => {
-    for (const employee of scenarioOwnership().ownedEmployees().reverse()) {
-        await OrangeHrm.deleteOwnedEmployee(employee); // exact identity guard
+    try {
+        const ownership = scenarioOwnership();
+        // Also look up pending UI-created employees so a post-save UI timeout still cleans up.
+        for (const employee of ownership.ownedEmployees().reverse()) {
+            await OrangeHrm.deleteOwnedEmployee(employee); // exact identity guard
+        }
+    } finally {
+        endScenarioOwnership();
     }
-    endScenarioOwnership();
 });
 
 AfterAll(async () => { await browser.close(); });
@@ -63,36 +69,41 @@ The actor is given browsing and a fresh typed notepad for each scenario. API set
 (authentication, unique creation, exact read-back, and guarded deletion) run
 through a dedicated module-level client (`src/api/OrangeHrmApiClient.ts`), deliberately outside
 the Screenplay actor model — see [ADR-0003](adr/0003-api-driven-setup.md) for the rationale.
-OrangeHRM's REST API v2 authenticates with the logged-in session cookie (and a CSRF token
-on writes); the Open Source edition has no static bearer token. So `OrangeHrm.authenticate()`
-performs the login exchange once in `BeforeAll`, captures the session cookie, and reuses it
-for create, verify, and cleanup calls. The Background step `Given an employee "X" exists` maps
-`X` to a unique physical name, POSTs it to the employee endpoint, and registers the exact returned
-`empNumber`; `the employee should appear in the employee list` resolves the same alias and remains
-a UI assertion because that is the behaviour under test.
+OrangeHRM's REST API v2 authenticates with the logged-in session `Cookie` header only (the CSRF
+`_token` is used only during the initial `POST auth/validate` login exchange); the Open Source
+edition has no static bearer token. So `OrangeHrm.authenticate()` performs the login exchange once
+in `BeforeAll` (requiring a 3xx redirect to a non-login, non-installer `Location`), captures the
+session cookie, and reuses it for create, verify, and cleanup calls. The Background step
+`Given an employee "X" exists` maps `X` to a unique physical name, POSTs it to the employee
+endpoint, and registers the exact returned `empNumber`; `the employee should appear in the employee
+list` resolves the same alias and remains a pure read-only UI assertion on the filtered results.
 
 ## Interactions, Tasks and Questions
 
-Page elements are `PageElement` objects in `src/interactions/`, one file per area
-(`LoginPage`, `AddEmployeePage`, `EmployeeListPage`, `PersonalDetailsPage`). Keeping selectors
-here, out of the feature files, means an OrangeHRM restyle changes one Interaction.
+`src/interactions/` holds static `PageElement` target maps, one file per page area (`LoginPage`,
+`TopBar`, `AddEmployeePage`, `EmployeeListPage`, `PersonalDetailsPage`), plus shared XPath literal
+escaping and row-matching helpers (`xpath.ts`). Keeping selectors here, out of the feature files,
+means an OrangeHRM restyle changes one file; small task-specific `Interaction.where(...)`
+activities live alongside their owning Tasks (`AddEmployee`, `EditPersonalDetails`,
+`IssuedAccount`).
 
 | Task | Description |
 |---|---|
-| `LogInAsAdmin.now()` | Inject the authenticated admin session cookie into the browser and open the dashboard; it does not drive the login form |
+| `LogInAsAdmin.now()` | Inject the authenticated admin session cookie into the browser and open the dashboard (`TopBar.header`); it does not drive the login form |
 | `AddEmployee.named(first, last)` | Open Add Employee, fill the name, and save |
-| `AddEmployee.withLoginDetails(first, last)` | Create the employee and a uniquely named enabled account; retain the issued identity in scenario notes and mask its password |
+| `AddEmployee.withLoginDetails(first, last, username)` | Create the employee and a bounded (`<= 40`-char) scenario-owned enabled account; retain the issued identity in scenario notes and mask its password |
 | `IssuedAccount.isEnabledForItsEmployee()` / `.signIn()` | Verify the exact enabled username/employee association via the admin API, then clear the admin session and perform a real employee login |
-| `SearchForEmployee.selecting(name)` | Enter the employee-list filter, wait for and select the matching autocomplete suggestion, then search |
-| `SearchForEmployee.byNameText(name)` | Enter the filter, wait for the autocomplete to settle (no match), search on the typed text — for confirming an absence |
-| `EditPersonalDetails.setNationality(value)` | Open the record, set nationality, save |
-| `DeleteEmployee.named(name)` | Select the row, confirm deletion |
+| `SearchForEmployee.selecting(term, expectedOption)` | Enter the employee-list filter (full physical name or partial term), wait for and select the matching autocomplete suggestion, then search |
+| `SearchForEmployee.byNameText(name)` | Enter the filter, wait for the autocomplete `"Searching...."` indicator to settle, and search on the typed text — for confirming an absence or non-matching query |
+| `OpenEmployeeRecord.named(name)` | Filter for the employee and click the row-anchored edit button (`EmployeeListPage.editButtonFor(name)`) to open Personal Details |
+| `EditPersonalDetails.setNationality(value)` | On the already-open Personal Details record, select the escaped nationality option, click Save, and wait for `PUT .../personal-details` and the form loader to finish before the step reloads the page |
+| `DeleteEmployee.named(name)` | Filter for the employee, click the row-anchored delete button (`EmployeeListPage.deleteButtonFor(name)`), and confirm deletion |
 
 | Question | Returns | Assertion pattern |
 |---|---|---|
-| `EmployeeListRows.matching(name)` | The matching list rows | `isPresent()` / `not(isPresent())` |
+| `EmployeeListRows.matching(name)` | The first matching list row (`PageElement`) | `isPresent()` / `not(isPresent())` |
 | `PersonalDetails.name()` | The generated physical name on the record | `equals(scenarioOwnership().resolveEmployeeName("Aurora Vega"))` |
-| `PersonalDetails.nationality()` | The selected nationality | `equals("British")` |
+| `PersonalDetails.nationality()` | The persisted nationality after reloading Personal Details | `equals("British")` |
 | `ValidationMessage.forField(field)` | The field's error text | `includes("Required")` |
 | `CurrentUser.name()` | The signed-in employee's top-bar name | `equals(notes().get("issuedEmployeeName"))` |
 
@@ -115,8 +126,9 @@ Wait.upTo(Duration.ofSeconds(15))
 the option to render before asserting or selecting:
 
 ```typescript
-Enter.theValue(name).into(EmployeeListPage.nameFilter),
-Wait.upTo(Duration.ofSeconds(15)).until(EmployeeListPage.firstAutocompleteOption, isVisible()),
+Enter.theValue(term).into(EmployeeListPage.nameFilter),
+Wait.upTo(Duration.ofSeconds(15))
+    .until(EmployeeListPage.autocompleteOptionMatching(expectedOption), isVisible()),
 ```
 
 ## Troubleshooting

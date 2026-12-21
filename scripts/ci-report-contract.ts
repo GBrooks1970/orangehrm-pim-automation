@@ -10,13 +10,23 @@ export const verifyReportPublicationContract = (workflow: string): void => {
         const end = workflow.indexOf('\n      - ', start + 1);
         return workflow.slice(start, end === -1 ? undefined : end);
     };
+
+    const runSuite = step('Run suite');
+    assert.match(runSuite, /id: run-suite\s/, 'Run suite step must declare id: run-suite');
+
     const reportDataStep = step('Verify report data exists');
     assert.match(reportDataStep, /id: report-data\s/);
     assert.match(
         reportDataStep,
-        /(?:npm run test:report-data|test "\$\{count\}" -gt 0)/,
-        'Report-data verification step must enforce non-empty scenario JSON count',
+        /if: always\(\) && steps\.run-suite\.outcome != 'skipped'/,
+        'Verify report data exists must be skipped when Run suite did not run',
     );
+    assert.match(
+        reportDataStep,
+        /npm run test:report-data/,
+        'Report-data verification step must invoke npm run test:report-data',
+    );
+
     assert.match(
         step('Generate living documentation'),
         /if: always\(\) && steps\.report-data\.outcome == 'success'/,

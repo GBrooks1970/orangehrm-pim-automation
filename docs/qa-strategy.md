@@ -19,6 +19,12 @@
 | `pim-validation.feature` | 2 | Missing last name; duplicate employee id | `@localOnly` on both; `@seedsData` also on the duplicate-id scenario | Active |
 
 **Active scenarios:** 7. **Deferred:** 0.
+**Deliberate showcase scope (`O-3(a)`):** The active E2E contract is deliberately held at exactly
+7 scenarios (`default=7`, `smoke=1`) focused on the core PIM employee lifecycle plus two
+representative form rejections (missing required last name and duplicate Employee Id). Lower-level
+and real-Chromium browser contracts (`test:unit`, `test:ui-contract`) cover boundary lengths
+(`<= 10`-char Employee Id, `<= 40`-char login username), apostrophe/quote XPath escaping,
+row-anchored action refresh races, and API/auth failure modes without inflating Docker E2E run time.
 **Local smoke subset** (`smoke` profile, `not @deferred and not @changesState and not @localOnly
 and not @seedsData`): exactly 1 scenario — employee search. Its feature Background creates a
 unique employee through the API and `After` removes the exact owned record, so the profile is
@@ -30,26 +36,36 @@ before browser/API setup.
 1. **Framework compatibility and TypeScript:** `npm run test:compatibility` checks the
    Serenity/Playwright single-core peer contract immediately after installation;
    `npm run typecheck` then requires zero compiler errors before browser download or Docker startup.
-2. **Lower-level policy tests:** `npm run test:unit`, deterministic and SUT-independent coverage
-   for session-cookie parsing, loopback safety, API response/duplicate classification, exact
-   requested fixture identity, scenario ownership/conflict handling, and bounded readiness
-   retry/deadline behaviour; run before browser download or Docker startup.
-3. **Dependency audit:** `npm audit --audit-level=high`, no unaccepted High or Critical finding.
+2. **Lower-level policy and contract tests:** `npm run test:unit`, deterministic and SUT-independent
+   coverage for session-cookie parsing, loopback safety, `OrangeHrmSessionClient` 3xx/`Location`
+   authentication and retry recovery, API response/duplicate classification, exact requested fixture
+   identity, scenario ownership/username/Employee Id bounds, `SCREENSHOTS` validation, report-data
+   directory checks (`ORH-CAND-01`), contract bad-input controls (`ORH-CAND-02`), and bounded
+   readiness retry/deadline behaviour; run before browser download or Docker startup.
+3. **Dependency audit:** `npm audit --audit-level=high` in PR/main CI plus weekly scheduled
+   `.github/workflows/dependency-audit.yml` (`npm audit --omit=dev` and `npm audit --audit-level=high`
+   with 7-day JSON evidence artifacts); no unaccepted High or Critical finding.
 4. **Target contract:** `npm run test:target-contract`, every profile loads the pre-browser
    loopback guard and representative remote/malformed targets are rejected.
 5. **Project contract:** `npm run test:project-contract`, real default/smoke dry-runs enforce the
-   exact 7/1 counts; package/CI commands and their order, Node/image/report contracts, the
-   historical-plan marker, and relative Markdown links are checked before browser installation.
-6. **Browser row contract:** `npm run test:ui-contract`, four local HTML fixture checks covering
-   populated-table refresh, delayed insertion, absent/split names and literal quotes. Runs after
+   exact 7/1 counts; comment-stripped CI command order, SHA-pinned GitHub Actions, Node/image/report
+   contracts, the historical-plan marker, and relative Markdown links are checked before browser
+   installation.
+6. **Browser UI contract:** `npm run test:ui-contract`, 11 local real-Chromium HTML fixture checks
+   covering populated-table refresh, delayed insertion, absent/split names, literal quotes,
+   row-anchored edit/delete refresh races, partial autocomplete matching, settled empty-results
+   banner scoping, quoted nationality options, and R-01/R-02 negative controls. Runs after
    Chromium installation, before Docker, without a live SUT.
 7. **Installed-application readiness:** `npm run test:readiness`, a bounded state poll that rejects
-   installer redirects and requires both the installed login exchange and authenticated PIM API.
+   installer redirects, resets cached session on retry failure, and requires both the installed
+   login exchange and authenticated PIM API.
 8. **Local employee API contract:** `npm run test:api-contract`, against the running Docker target;
    creates/reuses one unique fixture, proves its exact Employee Id/name/`empNumber` read-back, and
    deletes that exact owned record before returning.
 9. **Active suite:** `npm test` (`--tags "not @deferred"`), all pass.
-10. **Living-documentation report:** `npm run test:report`, no generation errors.
+10. **Report data and living-documentation report:** `npm run test:report-data` (run only when
+    `Run suite` was not skipped, requiring at least one `scenario-*.json` >2 bytes) followed by
+    `npm run test:report`, no generation errors.
 
 The `e2e` workflow enforces framework compatibility, TypeScript, lower-level, High-severity audit, target-contract,
 project-contract, browser row contract, installed-readiness, local API contract, active-suite, and report gates on every push to `main`
@@ -152,14 +168,16 @@ BASE_URL=http://localhost:8080 npm run test:api-contract
 BASE_URL=http://localhost:8080 npm test
 
 # 6. Require non-empty scenario JSON, render, upload, deploy from main, and tear down
+npm run test:report-data
 npm run test:report
 docker compose down -v
 ```
 
 ## 7. Backlog status
 
-Tracked in `docs/backlog.md` — Items #1–#6, CODEX-01–13 and ORH-MAINT-01 are closed.
-ORH-MAINT-02 is closed against verified main publication. ORH-MAINT-03, the employee-row
-refresh correction, is closed against exact-main acceptance.
-The local image tag and seeded-database path the suite asserts against (backlog #1) was confirmed
-during the 2026-06-23 build.
+Tracked in `docs/backlog.md` — Items #1–#6, CODEX-01–13, ORH-MAINT-01, ORH-MAINT-02, and
+ORH-MAINT-03 are closed against verified main acceptance. `ORH-MAINT-04` is in progress pending
+owner merge, remediating `Antigravity_Gemini_4_v1` review findings (`R-01..R-08`), delivering
+`ORH-CAND-01` and `ORH-CAND-02`, aligning dependencies to Serenity/JS 3.50.0 / Playwright 1.66.1
+/ `@types/node` 24.19.5 with a `semver` 7.8.6 override, pinning Actions to commit SHAs, and adding
+the weekly `dependency-audit.yml` workflow.

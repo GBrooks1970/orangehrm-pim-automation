@@ -18,8 +18,6 @@ export const AddEmployeePage = {
 
     firstNameField: PageElement.located(By.css('input[name="firstName"]'))
         .describedAs('first name field'),
-    middleNameField: PageElement.located(By.css('input[name="middleName"]'))
-        .describedAs('middle name field'),
     lastNameField: PageElement.located(By.css('input[name="lastName"]'))
         .describedAs('last name field'),
 

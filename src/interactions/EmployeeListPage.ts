@@ -1,4 +1,4 @@
-import { By, PageElement, PageElements } from '@serenity-js/web';
+import { By, PageElement } from '@serenity-js/web';
 import { webUrl } from '../serenity.config';
 import { autocompleteOptionXpath, employeeRowXpath } from './xpath';
 
@@ -25,10 +25,6 @@ export const EmployeeListPage = {
 
     searchButton: PageElement.located(By.xpath(`//button[normalize-space(.)='Search']`))
         .describedAs('Search button'),
-
-    // Rows of the results table.
-    resultRows: PageElements.located(By.css('.oxd-table-body .oxd-table-row'))
-        .describedAs('employee list rows'),
 
     tableLoader: PageElement.located(By.css('.oxd-table-loader'))
         .describedAs('employee list loading indicator'),

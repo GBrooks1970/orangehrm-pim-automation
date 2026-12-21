@@ -38,7 +38,9 @@ Organised by Screenplay layer, one folder each:
 
 - **Feature files:** `features/**/*.feature`, the specification, committed first.
 - **Step definitions:** `src/step-definitions/`, thin glue between Gherkin and Tasks.
-- **Interactions:** `src/interactions/`, `PageElement` definitions per PIM page area.
+- **Interactions:** `src/interactions/`, `PageElement` definitions per PIM page area plus shared
+  XPath escaping/row predicates (`xpath.ts`). Low-level `Interaction.where(...)` activities sit
+  with their owning Tasks (`AddEmployee`, `EditPersonalDetails`, `IssuedAccount`).
 - **Tasks:** `src/tasks/`, composed, intent-named activities.
 - **Questions:** `src/questions/`, state reads.
 - **Hooks:** `src/hooks/browser.hooks.ts`, browser launched once per run; per-scenario
@@ -57,12 +59,15 @@ Organised by Screenplay layer, one folder each:
 | Command | Purpose |
 |---|---|
 | `npm test` | Run the active suite (excludes `@deferred`) |
-| `npm run test:unit` | Run the fast SUT-independent API-policy and target-safety tests |
+| `npm run test:unit` | Run the fast SUT-independent policy, auth, ownership, screenshot, report-data, and contract tests |
+| `npm run test:ui-contract` | Run local real-Chromium HTML fixture contracts for row refresh, row-anchored actions, autocomplete, and empty-list settling |
 | `npm run test:readiness` | Bounded proof of installed login plus authenticated PIM API readiness |
 | `npm run test:api-contract` | Against local Docker, prove unique employee create/reuse/read-back/cleanup semantics |
 | `npm run test:smoke:local` | Run the one-scenario local smoke selection |
 | `npm run test:target-contract` | Prove every profile loads the pre-browser loopback guard |
-| `npm run test:project-contract` | Prove 7/1 scenario counts, CI command order, image/report contracts, and relative links |
+| `npm run test:project-contract` | Prove 7/1 scenario counts, CI command order, SHA-pinned Actions, image/report contracts, and relative links |
+| `npm run test:report-data` | Verify non-empty Serenity `scenario-*.json` (>2 bytes) exists before report rendering |
+| `npm audit --omit=dev` | Confirm zero production dependency vulnerabilities |
 | `npm audit --audit-level=high` | Gate the locked test/report toolchain against High advisories |
 | `npm run test:compatibility` | Serenity/Playwright single-core peer check before compilation |
 | `npm run typecheck` | TypeScript type check |
@@ -81,23 +86,27 @@ orangehrm-pim-automation/
 ├── src/
 │   ├── serenity.config.ts             # Reporter crew (no test logic)
 │   ├── config/
-│   │   ├── target-safety.ts            # Pure loopback classification + fail-fast guard
-│   │   └── readiness.ts                # Bounded state-poll policy with deterministic tests
+│   │   ├── target-safety.ts           # Pure loopback classification + fail-fast guard
+│   │   ├── readiness.ts               # Bounded state-poll policy with deterministic tests
+│   │   └── screenshots.ts             # Photographer mode resolution with fail-fast validation
 │   ├── hooks/
 │   │   └── browser.hooks.ts           # Browser lifecycle; state reset, ownership, exact cleanup
-│   ├── interactions/                  # PageElements: login, top bar, add form, employee list, personal details
+│   ├── interactions/                  # PageElements (login, top bar, add form, list, details) + xpath.ts
 │   ├── tasks/                         # Login, employee CRUD/search, and issued-account verification/login
 │   ├── questions/                     # Employee list/details, validation messages, current signed-in user
 │   ├── api/
-│   │   ├── OrangeHrmApiClient.ts       # REST API v2 — session auth + employee/account verification
-│   │   └── OrangeHrmApiPolicy.ts       # Pure cookie, response and fixture-identity decisions
+│   │   ├── OrangeHrmApiClient.ts      # REST API v2 — session auth + employee/account verification
+│   │   └── OrangeHrmApiPolicy.ts      # Pure cookie, response and fixture-identity decisions
 │   ├── support/
-│   │   ├── ScenarioNotes.ts            # Typed scenario-scoped issued account and employee identity
-│   │   └── ScenarioOwnership.ts        # Unique aliases + exact scenario-owned employee/user records
+│   │   ├── ScenarioNotes.ts           # Typed scenario-scoped issued account and employee identity
+│   │   └── ScenarioOwnership.ts       # Unique aliases, bounded usernames, pending/owned records
 │   ├── actors/                        # Reserved — actor setup via hooks
 │   └── step-definitions/              # Thin Gherkin-to-Task glue
 ├── docs/
 │   ├── adr/                           # Architecture Decision Records (0001–0003)
+│   ├── implementation-plans/          # Versioned implementation plans and index
+│   ├── implementation-logs/           # Immutable session implementation logs
+│   ├── walkthroughs/                  # Durable evidence-grounded batch walkthroughs
 │   ├── reports/                       # Serenity output (runtime — gitignored)
 │   ├── architecture.md                # This file
 │   ├── screenplay-guide.md
@@ -107,13 +116,19 @@ orangehrm-pim-automation/
 │   ├── backlog.md
 │   └── implementation-plan.md
 ├── .github/workflows/
-│   └── ci.yml                         # Start stack → warm-up → suite → publish report
+│   ├── ci.yml                         # SHA-pinned checks → Chromium → Docker stack → suite → report
+│   └── dependency-audit.yml           # SHA-pinned weekly scheduled dependency and security audit
 ├── scripts/
+│   ├── playwright-compatibility.ts    # Pure Serenity/Playwright single-core peer verifier
+│   ├── verify-playwright-compatibility.ts # CLI entry for test:compatibility
+│   ├── ci-report-contract.ts          # Report publication workflow gate verifier
+│   ├── verify-report-data.ts          # Non-empty Serenity scenario JSON (>2 bytes) gate
 │   ├── verify-local-target-contract.ts # Static profile/guard contract check
-│   └── verify-orangehrm-readiness.ts   # Installed login + authenticated API probe
+│   ├── verify-project-contract.ts     # Dry-run 7/1, CI order, Action SHA pinning, links check
+│   └── verify-orangehrm-readiness.ts  # Installed login + authenticated API probe
 ├── tests/
-│   ├── unit/                           # Node test runner; deterministic and SUT-independent
-│   └── contract/                       # Thin employee API check against local Docker
+│   ├── unit/                          # Node test runner; deterministic and SUT-independent
+│   └── contract/                      # Real-Chromium HTML fixture contracts + local Docker API contract
 ├── docker-compose.yml                 # Local OrangeHRM + MySQL stack
 ├── cucumber.js                        # Cucumber profile — paths, tags, format, ts-node
 ├── tsconfig.json
@@ -121,8 +136,8 @@ orangehrm-pim-automation/
 └── .gitignore
 ```
 
-PIM needs no injected test fixture: its negative paths are reachable with ordinary inputs,
-so there is no analogue to the Magento decline module.
+PIM needs no injected test fixture: its negative paths are reachable with ordinary inputs against
+scenario-owned local data.
 
 ## 4. Runtime sequence
 
@@ -131,9 +146,11 @@ What happens in CI and then inside `npm test`:
 1. CI installs dependencies, then checks framework compatibility before typecheck, lower-level tests, the High audit, and the
    target contract before downloading a browser or starting Docker.
 2. `test:project-contract` executes both dry-run profiles and checks declared CI commands,
-   immutable image/report contracts, the historical-plan marker, and links.
-3. CI installs Chromium and starts the pinned Compose services, whose healthchecks prove only
-   database/Apache transport availability.
+   SHA-pinned GitHub Actions, immutable image/report contracts, the historical-plan marker,
+   and relative Markdown links.
+3. CI installs Chromium, runs `test:ui-contract` against local real-Chromium HTML fixtures,
+   and starts the pinned Compose services, whose healthchecks prove only database/Apache
+   transport availability.
 4. `test:readiness` rejects the installer/broken configuration and proves the installed login plus
    authenticated PIM API within a strict deadline.
 5. `test:api-contract` proves unique create/reuse/read-back/cleanup against the running local API.
@@ -156,10 +173,12 @@ What happens in CI and then inside `npm test`:
 15. Per scenario: `After` deletes only exact employee records captured by that registry and
     verifies any captured user is no longer enabled; already UI-deleted records are accepted.
 16. Once per run: `AfterAll` closes the browser.
-17. The ArtifactArchiver writes Serenity JSON to `docs/reports/`; `npm run test:report`
-    renders the HTML living documentation. CI publishes it only after the scenario-data,
-    render and upload gates succeed, including reports from genuine failed tests. An early
-    failure with no report leaves the published site unchanged.
+17. The ArtifactArchiver writes Serenity JSON to `docs/reports/`. When `Run suite` executed,
+    `npm run test:report-data` verifies non-empty `scenario-*.json` files (>2 bytes) exist, and
+    `npm run test:report` renders the HTML living documentation. CI publishes it only after the
+    scenario-data, render and upload gates succeed, including reports from genuine failed tests.
+    An early failure that skips `Run suite` leaves the published site unchanged and reports one
+    root cause.
 
 ## 5. SUT-specific constraints
 
@@ -177,14 +196,16 @@ What happens in CI and then inside `npm test`:
 | Shared demo non-determinism | Reject every non-loopback execution target before browser/API setup | The public demo is shared and even the smoke Background creates then removes a scenario-owned record | ADR-0002, `target-safety.ts` |
 | Stable assertion | Assert on employee identity (full name + Employee Id), not transient toasts | The post-save success toast is timing-sensitive and disappears; the record and list row are stable | questions, gherkin-style-guide |
 
-The PIM analogue of the Magento "assert the subtotal, never the grand total" rule is:
-assert the persisted record (name and Employee Id on the personal-details page and the list
-row), never the transient success toast that flashes after save.
+The core assertion rule for PIM is: assert the persisted record (name, nationality after page
+reload, and Employee Id on the personal-details page and the list row), never the transient
+success toast that flashes after save.
 
 ## 6. Known issues and technical debt
 
-The original Items #1–#6, CODEX-01–13 and ORH-MAINT-01 are closed.
-ORH-MAINT-02 integrates the next compatible dependency set and closes the early-failure
-report-publication gap; its implementation and owner-merge status are recorded in `docs/backlog.md`.
-The historical build order is recorded in `docs/implementation-plan.md`. The local image tag and seeded-database path
-(backlog #1) that the whole suite asserts against was confirmed during that build.
+The original Items #1–#6, CODEX-01–13, ORH-MAINT-01, ORH-MAINT-02, and ORH-MAINT-03 are closed
+with verified main evidence in `docs/backlog.md`. `ORH-MAINT-04` (in progress pending owner merge)
+remediates the `Antigravity_Gemini_4_v1` review findings (`R-01` through `R-08`), actions
+`ORH-CAND-01` and `ORH-CAND-02`, aligns Serenity/JS `3.50.0` / Playwright `1.66.1` / `@types/node`
+`24.19.5` with a scoped `semver` `7.8.6` override, pins workflow Actions to commit SHAs, and adds
+the weekly scheduled `dependency-audit.yml` workflow. The historical build order is recorded in
+`docs/implementation-plan.md`.

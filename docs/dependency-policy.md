@@ -49,7 +49,11 @@ migration signal while retaining a resolution mode scheduled to stop functioning
 
 ## Audit policy
 
-Run `npm audit --audit-level=high` after every lockfile change and in CI. Critical and High
+Run `npm audit --audit-level=high` after every lockfile change and in CI. A scheduled weekly
+workflow (`.github/workflows/dependency-audit.yml`, Mondays `06:00 UTC` plus `workflow_dispatch`
+and dependency-file pull requests) also runs `npm ci`, `npm run test:compatibility`,
+`npm audit --omit=dev`, and `npm audit --audit-level=high`, uploading 7-day JSON evidence artifacts
+so newly disclosed advisories are surfaced even during resting periods. Critical and High
 findings block a commit unless the repository records a temporary exception containing:
 
 1. the advisory and complete dependency path;

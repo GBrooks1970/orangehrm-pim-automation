@@ -38,6 +38,8 @@ export const verifyDeclaredScriptCalls = (
     return declaredScriptCalls;
 };
 
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export const verifyCiCommandOrder = (
     workflow: string,
     orderedCommands: string[],
@@ -46,11 +48,29 @@ export const verifyCiCommandOrder = (
     assert.ok(activeWorkflow.trim().length > 0, 'CI workflow must not be empty');
     let previousIndex = -1;
     for (const command of orderedCommands) {
-        const index = activeWorkflow.indexOf(command);
+        const match = new RegExp(`(^|\\s)${escapeRegex(command)}(?=\\s|$)`, 'm').exec(activeWorkflow);
+        const index = match ? match.index + match[1].length : -1;
         assert.ok(index >= 0, `CI must declare "${command}"`);
         assert.ok(index > previousIndex, `CI command "${command}" is out of contract order`);
         previousIndex = index;
     }
+};
+
+/** Ensure every external GitHub Action reference in a workflow is pinned to a 40-char commit SHA. */
+export const verifyWorkflowActionPinning = (workflow: string, label: string): string[] => {
+    const activeWorkflow = stripYamlComments(workflow);
+    assert.ok(activeWorkflow.trim().length > 0, `${label} workflow must not be empty`);
+    const usesMatches = [ ...activeWorkflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s]+)/gm) ]
+        .map(match => match[1]);
+    assert.ok(usesMatches.length > 0, `${label} workflow must declare at least one action`);
+    for (const actionRef of usesMatches) {
+        assert.match(
+            actionRef,
+            /^[^@]+@[0-9a-f]{40}$/,
+            `${label} action "${actionRef}" must be pinned to a full 40-character commit SHA`,
+        );
+    }
+    return usesMatches;
 };
 
 export const verifyMarkdownRelativeLinks = (files: string[]): void => {
@@ -82,6 +102,7 @@ export const ORDERED_CI_COMMANDS = [
     'npm run test:readiness',
     'npm run test:api-contract',
     'npm test',
+    'npm run test:report-data',
     'npm run test:report',
     'docker compose down -v',
 ];
@@ -118,6 +139,7 @@ export const runProjectContract = (): void => {
     const dependabotYaml = read('.github/dependabot.yml');
     const scripts = manifest.scripts ?? {};
     const workflow = read('.github/workflows/ci.yml');
+    const auditWorkflow = read('.github/workflows/dependency-audit.yml');
 
     verifyPlaywrightSerenityCompatibility(manifest, lockfile, dependabotYaml);
     verifyReportPublicationContract(workflow);
@@ -126,6 +148,7 @@ export const runProjectContract = (): void => {
     assert.equal(scenarioCountFor('smoke'), 1, 'The local-smoke contract is exactly one scenario');
 
     const declaredScriptCalls = verifyDeclaredScriptCalls(workflow, scripts);
+    verifyDeclaredScriptCalls(auditWorkflow, scripts);
     assert.equal(
         scripts['test:report'],
         'serenity-bdd run --source ./docs/reports --features ./features',
@@ -133,12 +156,19 @@ export const runProjectContract = (): void => {
     );
 
     verifyCiCommandOrder(workflow, ORDERED_CI_COMMANDS);
+    verifyWorkflowActionPinning(workflow, '.github/workflows/ci.yml');
+    verifyWorkflowActionPinning(auditWorkflow, '.github/workflows/dependency-audit.yml');
 
     const activeWorkflow = stripYamlComments(workflow);
-    assert.match(activeWorkflow, /actions\/setup-node@(?:v7|[0-9a-f]{40})[\s\S]*?node-version:\s*24\.19\.0/);
+    const activeAuditWorkflow = stripYamlComments(auditWorkflow);
+    assert.match(activeWorkflow, /actions\/setup-node@[0-9a-f]{40}[\s\S]*?node-version:\s*24\.19\.0/);
+    assert.match(activeAuditWorkflow, /actions\/setup-node@[0-9a-f]{40}[\s\S]*?node-version:\s*24\.19\.0/);
+    assert.match(activeAuditWorkflow, /cron:\s*'0 6 \* \* 1'/);
+    assert.match(activeAuditWorkflow, /npm audit --omit=dev/);
+    assert.match(activeAuditWorkflow, /npm audit --audit-level=high/);
     assert.equal(read('.nvmrc').trim(), '24.19.0');
     assert.equal(manifest.engines?.node, '>=24.15.0 <25');
-    assert.match(activeWorkflow, /(?:npm run test:report-data|find docs\/reports -name 'scenario-\*\.json')/);
+    assert.match(activeWorkflow, /npm run test:report-data/);
     assert.match(activeWorkflow, /path:\s*target\/site\/serenity/);
 
     const compose = read('docker-compose.yml');
@@ -176,7 +206,7 @@ export const runProjectContract = (): void => {
 
     console.log(
         `Project contract verified: default=7, smoke=1, ${declaredScriptCalls.length} CI script calls, ` +
-        `ordered gates, Node/images/report paths, historical-plan marker, and ${markdownFilesToCheck.length} Markdown files.`,
+        `ordered gates, SHA-pinned Actions, Node/images/report paths, historical-plan marker, and ${markdownFilesToCheck.length} Markdown files.`,
     );
 };
 

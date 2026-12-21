@@ -9,6 +9,7 @@ import {
     verifyCiCommandOrder,
     verifyDeclaredScriptCalls,
     verifyMarkdownRelativeLinks,
+    verifyWorkflowActionPinning,
 } from '../../scripts/verify-project-contract';
 
 const realWorkflow = readFileSync('.github/workflows/ci.yml', 'utf8');
@@ -45,6 +46,10 @@ test('empty workflow or reordered commands fail verifyCiCommandOrder', () => {
         () => verifyCiCommandOrder('run: npm test\nrun: npm ci\n', ['npm ci', 'npm test']),
         /CI command "npm test" is out of contract order/,
     );
+    assert.throws(
+        () => verifyCiCommandOrder('run: npm run test:report-data\n', ['npm run test:report-data', 'npm run test:report']),
+        /CI must declare "npm run test:report"/,
+    );
 });
 
 test('undeclared npm script in CI workflow fails verifyDeclaredScriptCalls', () => {
@@ -67,4 +72,16 @@ test('broken relative Markdown link fails verifyMarkdownRelativeLinks', () => {
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
+});
+
+test('workflow action pinning accepts 40-char SHAs and rejects floating major tags', () => {
+    const auditWorkflow = readFileSync('.github/workflows/dependency-audit.yml', 'utf8');
+    assert.ok(verifyWorkflowActionPinning(realWorkflow, 'ci.yml').length >= 4);
+    assert.ok(verifyWorkflowActionPinning(auditWorkflow, 'dependency-audit.yml').length >= 3);
+
+    const floating = 'steps:\n  - uses: actions/checkout@v7\n';
+    assert.throws(
+        () => verifyWorkflowActionPinning(floating, 'floating.yml'),
+        /must be pinned to a full 40-character commit SHA/,
+    );
 });

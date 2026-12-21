@@ -58,19 +58,25 @@ future split-peer updates. ORH-MAINT-02 integrates the compatible dependency pro
 empty-report publication, with merged-main CI and live publication verified. ORH-MAINT-03 removes the
 false employee-row absence during a table refresh, accepted on exact main.
 
-## Candidates (not authorised, 2026-12-13)
+## Maintenance (2026-12)
+
+| ID | Priority | Item | Status | Acceptance and dependency |
+|---|---|---|---|---|
+| ORH-MAINT-04 | High | Remediate `Antigravity_Gemini_4_v1` review (`R-01..R-08`), deliver `ORH-CAND-01`/`02`, align dependencies, clear `semver` audit, pin Actions, and add weekly audit workflow | In progress (approved 2026-12-21; PR pending owner merge) | Decoupled `R-01` smoke search oracle so `Then` asserts live filtered results without re-navigating; replaced unanchored `[1]` edit/delete buttons with row-anchored `editButtonFor`/`deleteButtonFor` + settled `noRecordsBanner` check (`R-02`); added `PUT .../personal-details` completion + reload persistence check for nationality and shared `xpathLiteral()` helper (`R-03`); enforced 3xx/`Location` auth validation + `resetSession()` + unit tests (`R-04`); added pre-save pending cleanup, distinct `<=10`-char Employee Ids, bounded `<=40`-char usernames, `try/finally` hook, and `{ empNumber }` delete read-back (`R-05`); extracted `scripts/verify-report-data.ts` (`ORH-CAND-01`) gated by `steps.run-suite.outcome != 'skipped'`, stripped comments and added bad-input tests across all four contract scripts (`ORH-CAND-02`, `R-08`), hardened `provisioning/phase-a-install.mjs`; aligned `@serenity-js/*@3.50.0`, `playwright@1.66.1`, `@types/node@24.19.5`, hold `>=1.67.0`, and scoped `semver@7.8.6` override (`0` prod / `0` total vulnerabilities); SHA-pinned all GitHub Actions across `ci.yml` and new weekly `dependency-audit.yml` (`XPS-01` D6); added fail-fast `SCREENSHOTS` validation, removed dead/misplaced locators, and reconciled docs (`R-07`). See [plan](implementation-plans/2026-12-21_orh-maint-04-oracles-gates-deps-and-audit.md). Open Dependabot PRs `#55` and `#61` remain untouched until post-merge exact-main CI verification. |
+
+## Candidates (2026-12-13)
 
 Added from P-15 batch 2: the portfolio
 [verdict-script survey](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/portfolio-docs/PORTFOLIO_VERDICT_SCRIPT_NEGATIVE_CONTROLS_SURVEY_2026-12-12.md),
 read at `a033677`, routed under the owner-approved
 [batch 2 plan](https://github.com/GBrooks1970/test-automation-portfolio/blob/main/docs/implementation-plans/2026-12-12_p15-phase1-batch2-sort-remaining-rows.md).
-Neither is started or authorised, neither counts towards **Outstanding** above, and the project stays
-resting. Each needs an implementation plan and owner approval first.
+Both items were authorised under `ORH-MAINT-04` on `2026-12-21` and are delivered on its PR branch
+awaiting owner merge.
 
 | ID | Priority | Item | Status | Acceptance and dependency |
 |---|---|---|---|---|
-| ORH-CAND-01 | Medium | Prove "Verify report data exists" fails on an empty report folder | Candidate, not authorised | The inline CI step counts `scenario-*.json` files and fails at zero, which blocks render and publish. It is the guard ORH-MAINT-02 added against empty-report publication, but it has never been run against an empty or missing folder; the contract test only checks its text is present. Suggested: move the count into a small script the workflow calls, and test it with an empty folder, a missing folder and one valid file. |
-| ORH-CAND-02 | Low | Add bad-input tests to four contract and compatibility checks | Candidate, not authorised | `scripts/ci-report-contract.ts` has four mutated-workflow tests but no empty-workflow or missing-step case, and no test removes the `test "${count}" -gt 0` line. `scripts/playwright-compatibility.ts` is untested with no Serenity dependencies, missing lock entries or an empty lockfile. `scripts/verify-project-contract.ts` and `scripts/verify-local-target-contract.ts` have no test of their own. Suggested: one missing or empty-input case for each. |
+| ORH-CAND-01 | Medium | Prove "Verify report data exists" fails on an empty report folder | In progress under ORH-MAINT-04 (pending owner merge) | Extracted into `scripts/verify-report-data.ts` (`npm run test:report-data`), wired into `.github/workflows/ci.yml` with `if: always() && steps.run-suite.outcome != 'skipped'`, and covered by `tests/unit/report-data.test.ts` (missing directory, empty directory, `<= 2`-byte placeholders, valid `scenario-*.json`, and CLI exit codes). |
+| ORH-CAND-02 | Low | Add bad-input tests to four contract and compatibility checks | In progress under ORH-MAINT-04 (pending owner merge) | Added bad-input unit tests across `tests/unit/ci-report-contract.test.ts`, `tests/unit/playwright-compatibility.test.ts`, `tests/unit/project-contract.test.ts`, and `tests/unit/target-contract.test.ts`, plus `#`/`//` comment stripping before order checks. |
 
 The survey's other OrangeHRM rows (the readiness gate and `npm audit --audit-level=high`) were closed
 by owner decision as an environment check and a tool threshold.

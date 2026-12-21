@@ -18,9 +18,8 @@ arranged in the Background through the REST ability, never by clicking through t
 
 Assert the persisted record, not the transient signal. After a save OrangeHRM flashes a
 success toast that fades on a timer. Asserting on it is fragile. Assert instead on the
-stable facts: the employee's name and Employee Id on the personal-details page and the list
-row. This is the PIM analogue of the reference project's "assert the subtotal, never the
-grand total".
+stable facts: the employee's name, persisted nationality after a page reload, and Employee Id
+on the personal-details page and the list row.
 
 ## Composite versus granular steps
 
@@ -70,6 +69,7 @@ Feature: Add an employee to PIM
   @changesState
   Scenario: Add a new employee with valid personal details
     When I add an employee named "Aurora" "Vega"
+    And I search the employee list for "Aurora Vega"
     Then the employee "Aurora Vega" should appear in the employee list
     And the employee record should show the name "Aurora Vega"
 ```

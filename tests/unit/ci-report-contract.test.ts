@@ -49,9 +49,23 @@ test('a workflow missing the report-data or render step is rejected', () => {
 });
 
 test('removing the scenario-count enforcement from Verify report data exists is rejected', () => {
-    const broken = workflow
-        .replace('test "${count}" -gt 0', 'echo "skip count check"')
-        .replace('npm run test:report-data', 'echo "skip count check"');
+    const broken = workflow.replace('npm run test:report-data', 'echo "skip count check"');
     assert.notEqual(broken, workflow);
-    assert.throws(() => verifyReportPublicationContract(broken), /must enforce non-empty scenario JSON count/);
+    assert.throws(() => verifyReportPublicationContract(broken), /must invoke npm run test:report-data/);
+});
+
+test('missing run-suite step id or unconditional Verify report data exists is rejected', () => {
+    const missingId = workflow.replace('        id: run-suite\n', '');
+    assert.notEqual(missingId, workflow);
+    assert.throws(() => verifyReportPublicationContract(missingId), /must declare id: run-suite/);
+
+    const unconditional = workflow.replace(
+        "if: always() && steps.run-suite.outcome != 'skipped'",
+        'if: always()',
+    );
+    assert.notEqual(unconditional, workflow);
+    assert.throws(
+        () => verifyReportPublicationContract(unconditional),
+        /must be skipped when Run suite did not run/,
+    );
 });
