@@ -4,6 +4,7 @@ import {
     classifyEmployeeIdCreateFailure,
     classifyEmployeeLookup,
     isAuthenticationRejected,
+    isEmployeeNumberNotFoundError,
     isEmployeeRecordIdentity,
     isInstallerRoute,
     matchesRequestedEmployeeIdentity,
@@ -423,19 +424,40 @@ export class EmployeeFixtureClient {
         return found;
     }
 
+    private async getEmployeeByNumber(
+        empNumber: number,
+        operation: string,
+    ): Promise<SeededEmployee | undefined> {
+        const query = new URLSearchParams({ empNumber: String(empNumber), limit: '50' });
+        const response = await this.fetchImpl(
+            this.urlFor(`api/v2/pim/employees?${query.toString()}`),
+            { headers: this.authHeaders() },
+        );
+        const detail = await response.text();
+
+        if (!response.ok) {
+            if (isEmployeeNumberNotFoundError(response.status, detail)) {
+                return undefined;
+            }
+            throw new Error(`${operation} failed (HTTP ${response.status}): ${detail}`);
+        }
+
+        return this.parseEmployees(detail, operation)
+            .find(candidate => candidate.empNumber === empNumber);
+    }
+
     /**
      * Delete only when empNumber and every captured identity field still match.
      * Queries by empNumber so name edits cannot evade cleanup; an employee
-     * already removed by the scenario is a verified no-op.
+     * already removed by the scenario (empty list or OrangeHRM 5.8.1's 422
+     * invalidParamKeys=["empNumber"]) is a verified no-op.
      */
     async deleteOwnedEmployee(employee: SeededEmployee): Promise<'deleted' | 'already-absent'> {
         const operation = `Cleaning scenario-owned employee ${employee.empNumber}`;
-        const queryByNumber = { empNumber: String(employee.empNumber) };
-        const before = await this.getEmployees(
-            queryByNumber,
+        const persisted = await this.getEmployeeByNumber(
+            employee.empNumber,
             `${operation} pre-delete read-back`,
         );
-        const persisted = before.find(candidate => candidate.empNumber === employee.empNumber);
         if (!persisted) return 'already-absent';
         if (!matchesRequestedEmployeeIdentity(persisted, employee)) {
             throw new Error(
@@ -457,11 +479,11 @@ export class EmployeeFixtureClient {
             throw new Error(`${operation} failed (HTTP ${response.status}): ${detail}`);
         }
 
-        const after = await this.getEmployees(
-            queryByNumber,
+        const stillPresent = await this.getEmployeeByNumber(
+            employee.empNumber,
             `${operation} post-delete read-back`,
         );
-        if (after.some(candidate => candidate.empNumber === employee.empNumber)) {
+        if (stillPresent) {
             throw new Error(`${operation} returned success but the exact employee is still present.`);
         }
         return 'deleted';

@@ -4,6 +4,7 @@ import {
     classifyEmployeeIdCreateFailure,
     classifyEmployeeLookup,
     isAuthenticationRejected,
+    isEmployeeNumberNotFoundError,
     isInstallerRoute,
     matchesRequestedEmployeeIdentity,
     parseSetCookies,
@@ -130,4 +131,27 @@ test('fixture identity requires every requested stable field to match', () => {
         matchesRequestedEmployeeIdentity(employee, { ...employee, lastName: 'Different' }),
         false,
     );
+});
+
+test('empNumber-not-found detection matches only OrangeHRM 5.8.1 deleted-empNumber 422 signature', () => {
+    const notFoundDetail = JSON.stringify({
+        error: {
+            status: '422',
+            message: 'Invalid Parameter',
+            data: { invalidParamKeys: ['empNumber'] },
+        },
+    });
+    assert.equal(isEmployeeNumberNotFoundError(422, notFoundDetail), true);
+    assert.equal(isEmployeeNumberNotFoundError(401, notFoundDetail), false);
+    assert.equal(
+        isEmployeeNumberNotFoundError(422, JSON.stringify({
+            error: {
+                status: '422',
+                message: 'Invalid Parameter',
+                data: { invalidParamKeys: ['employeeId'] },
+            },
+        })),
+        false,
+    );
+    assert.equal(isEmployeeNumberNotFoundError(422, 'not json'), false);
 });

@@ -113,6 +113,28 @@ test('owned cleanup verifies a record already removed by the scenario', async ()
     assert.equal(calls.length, 1);
 });
 
+test('owned cleanup recognises OrangeHRM 5.8.1 422 empNumber-not-found on pre- and post-delete read-back', async () => {
+    const empNumberNotFound = {
+        error: {
+            status: '422',
+            message: 'Invalid Parameter',
+            data: { invalidParamKeys: ['empNumber'] },
+        },
+    };
+
+    const alreadyDeleted = queuedClient(response(422, empNumberNotFound));
+    assert.equal(await alreadyDeleted.client.deleteOwnedEmployee(employee), 'already-absent');
+    assert.equal(alreadyDeleted.calls.length, 1);
+
+    const postDeleteNotFound = queuedClient(
+        response(200, { data: [employee] }),
+        response(200, { data: [] }),
+        response(422, empNumberNotFound),
+    );
+    assert.equal(await postDeleteNotFound.client.deleteOwnedEmployee(employee), 'deleted');
+    assert.equal(postDeleteNotFound.calls.length, 3);
+});
+
 test('expected duplicate response succeeds only after exact-id read-back', async () => {
     const { client, calls } = queuedClient(
         response(200, { data: [] }),

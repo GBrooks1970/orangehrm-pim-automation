@@ -129,3 +129,29 @@ export const classifyEmployeeIdCreateFailure = (
         return 'error';
     }
 };
+
+/**
+ * OrangeHRM 5.8.1 validates `empNumber` query parameters against existing
+ * employees and returns HTTP 422 with sole invalid parameter `empNumber`
+ * when that employee number no longer exists (for example after deletion).
+ */
+export const isEmployeeNumberNotFoundError = (
+    status: number,
+    detail: string,
+): boolean => {
+    if (status !== 422) return false;
+
+    try {
+        const payload = JSON.parse(detail) as OrangeHrmValidationError;
+        const error = payload.error;
+        const invalidParamKeys = error?.data?.invalidParamKeys;
+
+        return error?.status === '422' &&
+            error.message === 'Invalid Parameter' &&
+            Array.isArray(invalidParamKeys) &&
+            invalidParamKeys.length === 1 &&
+            invalidParamKeys[0] === 'empNumber';
+    } catch {
+        return false;
+    }
+};
