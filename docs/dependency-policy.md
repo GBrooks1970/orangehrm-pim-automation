@@ -17,12 +17,12 @@ they are not dismissed solely because the packages are development dependencies.
 - Keep every direct `@serenity-js/*` package on one exact version. Pin Playwright to the version
   required by `@serenity-js/playwright` rather than updating the browser driver independently.
 - Use the Node range declared by `package.json` and the tested patch declared by `.nvmrc` and CI.
-  A framework engine-floor change must update all three in the same PR. Serenity/JS 3.49.0
+  A framework engine-floor change must update all three in the same PR. Serenity/JS 3.50.0
   requires Node 24.15.0 or newer on the repository's Node 24 line; local and CI execution use
   Node 24.19.0.
 - Dependabot holds TypeScript below 6 while `ts-node` 10.9.2 and the CommonJS configuration remain
-  incompatible, `@types/node` on the Node 24 line, and Playwright below 1.65 while Serenity/JS
-  3.49.0 requires `playwright-core: ~1.64.0` (`playwright` pinned to `1.64.1`). Remove or advance a
+  incompatible, `@types/node` on the Node 24 line, and Playwright below 1.67 while Serenity/JS
+  3.50.0 requires `playwright-core: ~1.66.1` (`playwright` pinned to `1.66.1`). Remove or advance a
   hold only in the aligned toolchain PR that proves the replacement runtime/compiler or Serenity
   peer range through the full verification below.
 
@@ -61,6 +61,16 @@ findings block a commit unless the repository records a temporary exception cont
 Moderate and Low findings are triaged rather than ignored. Fix them in the same change when a
 compatible patch is available; otherwise record their dependency path and planned update in the
 backlog. `npm audit --json` is the evidence source when an aggregate finding needs inspection.
+
+### Scoped `semver` override
+
+`package.json` carries a scoped `"overrides": { "semver": "7.8.6" }` entry to remediate the
+moderate `node-semver` Regular Expression Denial of Service advisory
+([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6), fixed in `7.8.6`)
+reachable transitively through `@cucumber/cucumber@13.3.0`. This restores `0` production and `0`
+total vulnerabilities across `npm audit --omit=dev` and full `npm audit`. Remove this override in a
+reviewed dependency update once `@cucumber/cucumber` and all remaining transitive consumers resolve
+`semver >= 7.8.6` directly.
 
 ## Verification for dependency changes
 

@@ -22,15 +22,18 @@
   },
   "devDependencies": {
     "@cucumber/cucumber": "^13.3.0",
-    "@serenity-js/console-reporter": "3.49.0",
-    "@serenity-js/core": "3.49.0",
-    "@serenity-js/cucumber": "3.49.0",
-    "@serenity-js/playwright": "3.49.0",
-    "@serenity-js/serenity-bdd": "3.49.0",
-    "@serenity-js/web": "3.49.0",
-    "@types/node": "24.19.2",
-    "playwright": "1.64.1",
+    "@serenity-js/console-reporter": "3.50.0",
+    "@serenity-js/core": "3.50.0",
+    "@serenity-js/cucumber": "3.50.0",
+    "@serenity-js/playwright": "3.50.0",
+    "@serenity-js/serenity-bdd": "3.50.0",
+    "@serenity-js/web": "3.50.0",
+    "@types/node": "24.19.5",
+    "playwright": "1.66.1",
     "ts-node": "^10.9.0",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "semver": "7.8.6"
   }
 }
