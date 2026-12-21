@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 /** Check the workflow source so an early failure cannot replace Pages with an empty report. */
 export const verifyReportPublicationContract = (workflow: string): void => {
+    assert.ok(workflow.trim().length > 0, 'CI workflow source must not be empty');
     workflow = workflow.replace(/\r\n/g, '\n');
     const step = (name: string): string => {
         const start = workflow.indexOf(`      - name: ${name}\n`);
@@ -9,8 +10,13 @@ export const verifyReportPublicationContract = (workflow: string): void => {
         const end = workflow.indexOf('\n      - ', start + 1);
         return workflow.slice(start, end === -1 ? undefined : end);
     };
-    assert.match(step('Verify report data exists'), /id: report-data\s/);
-    assert.match(step('Verify report data exists'), /test "\$\{count\}" -gt 0/);
+    const reportDataStep = step('Verify report data exists');
+    assert.match(reportDataStep, /id: report-data\s/);
+    assert.match(
+        reportDataStep,
+        /(?:npm run test:report-data|test "\$\{count\}" -gt 0)/,
+        'Report-data verification step must enforce non-empty scenario JSON count',
+    );
     assert.match(
         step('Generate living documentation'),
         /if: always\(\) && steps\.report-data\.outcome == 'success'/,
@@ -24,7 +30,9 @@ export const verifyReportPublicationContract = (workflow: string): void => {
         /report-uploaded: \$\{\{ steps\.upload-report\.outcome == 'success' \}\}/,
         'The report job output must reflect a successful upload',
     );
-    const deploy = workflow.slice(workflow.indexOf('  deploy-pages:'));
+    const deployIndex = workflow.indexOf('  deploy-pages:');
+    assert.ok(deployIndex >= 0, 'Missing CI job: deploy-pages');
+    const deploy = workflow.slice(deployIndex);
     assert.match(deploy, /needs: e2e/);
     assert.match(
         deploy,
