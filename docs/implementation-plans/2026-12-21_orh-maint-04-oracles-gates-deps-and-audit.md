@@ -1,7 +1,7 @@
 ---
 version: 1
 created: 2026-12-21T16:47Z
-updated: 2026-12-22T00:05Z
+updated: 2026-12-22T00:15Z
 project: orangehrm-pim-automation
 type: implementation-plan
 item: ORH-MAINT-04
@@ -155,7 +155,9 @@ exact-main CI + GitHub Pages verification.
 - **Commit sequence:** `cb83c99` (approval-first record) -> `e1a7e63` (isolated dependency alignment
   + `semver@7.8.6` override) -> `a5c4f6c` (Workstreams 1 & 2) -> `99a0cc3` (Workstream 3) ->
   `0fba97d` (Workstreams 4 & 5) -> `9e484a6` (OrangeHRM 5.8.1 `422 invalidParamKeys: ["empNumber"]`
-  cleanup read-back classification discovered on live CI run `50929048636`) -> evidence/log commit.
+  cleanup read-back classification discovered on live CI run `50929048636`) -> `dae4560` (initial
+  evidence/log commit) -> `bf52096` (`SearchForEmployee.ts` `submitSearch()` post-search settle
+  fix for pre-search row detachment caught on live CI run `50931480308`) -> final evidence addendum.
 - **Local verification (Node `v24.18.0`, Docker stopped locally):**
   - `npm ci`: 207 packages added, 208 audited, `0` vulnerabilities.
   - `npm run test:compatibility`: `Serenity/JS 3.50.0` + `Playwright 1.66.1` single core `~1.66.1`.
@@ -169,14 +171,18 @@ exact-main CI + GitHub Pages verification.
   - `npm run test:ui-contract` (real Chromium): **11/11 pass** (0 fail, 0 skipped, 19.47s).
   - All six mandatory negative controls (`R-01`, `R-02`, `R-04`, `R-05`, `ORH-CAND-01`,
     `ORH-CAND-02`/`R-07`/`R-08`) empirically proven.
-- **Hosted GitHub Actions PR CI (on `9e484a6`, full Docker Compose OrangeHRM 5.8.1 + MySQL 8.0.46):**
-  - `dependency-audit` run [`50930445758`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50930445758):
-    **PASS** (17s), `0` prod / `0` high vulnerabilities, uploaded `dependency-audit-evidence` (620 bytes).
-  - `e2e` run [`50930445958`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50930445958):
-    **PASS** (3m0s), 78/78 unit, 11/11 Chromium UI contracts, Docker readiness (1 attempt, 608ms),
-    1/1 API contract, **7/7 E2E scenarios** (`36s 928ms` total / `37s 315ms` real),
-    `npm run test:report-data` (`7` scenario JSON files), Serenity HTML report render and Pages
-    artifact upload (`3,108,304 bytes`), teardown; `deploy-pages` correctly skipped on PR.
+- **Hosted GitHub Actions PR CI (full Docker Compose OrangeHRM 5.8.1 + MySQL 8.0.46):**
+  - On `9e484a6`: `dependency-audit` run [`50930445758`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50930445758)
+    **PASS** (17s) and `e2e` run [`50930445958`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50930445958)
+    **PASS** (3m0s, 7/7 E2E).
+  - On `bf52096` (after fixing the pre-search row detachment race observed in `50931480308`):
+    `dependency-audit` run [`50932320114`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50932320114)
+    **PASS** (15s, `0` prod / `0` high, uploaded `dependency-audit-evidence`, 620 bytes) and `e2e`
+    run [`50932320186`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50932320186)
+    **PASS** (2m57s, 78/78 unit, 11/11 Chromium UI contracts, 38 Markdown files, Docker readiness
+    1 attempt / 461ms, 1/1 API contract, **7/7 E2E scenarios** in `36s 564ms` total / `36s 841ms`
+    real, `npm run test:report-data` 7 JSONs, Serenity HTML report render and Pages artifact upload
+    `3,104,659 bytes`, teardown; `deploy-pages` correctly skipped on PR).
 - **Records:** See [implementation log](../implementation-logs/2026-12-21_orh-maint-04-oracles-gates-deps-and-audit.md)
   and [walkthrough](../walkthroughs/2026-12-21_orh-maint-04-oracles-gates-deps-and-audit.md).
 - **Remaining gates:** Explicit owner merge of PR #62, post-merge exact-main `e2e` + `deploy-pages`

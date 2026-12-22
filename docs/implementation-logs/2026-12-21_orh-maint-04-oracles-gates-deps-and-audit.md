@@ -188,4 +188,26 @@ post-merge exact-main CI and GitHub Pages verification.
 
 ---
 
+## Post-evidence CI race fix addendum (`bf52096`)
+
+On the documentation-commit CI run [`50931480308`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50931480308)
+(`dae4560`), three scenarios failed with `locator.scrollIntoViewIfNeeded: Element is not attached to
+the DOM` 12-38 ms after clicking `Search`: the newly created or seeded employee was already visible
+in the initial unfiltered Employee List, so the row-anchored button matched the pre-search row and
+detached mid-scroll when Vue replaced `.oxd-table-body` with the filtered results.
+
+Commit `bf52096` updated `src/tasks/SearchForEmployee.ts` (`submitSearch()`) to wait for the
+initial `EmployeeListPage.tableLoader` to settle, await the filtered `GET /api/v2/pim/employees`
+response triggered by clicking `Search`, and wait for `EmployeeListPage.tableLoader` to clear before
+returning. On `bf52096`:
+- Hosted `dependency-audit` run [`50932320114`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50932320114)
+  passed in **15s** (`0` prod / `0` high; Artifact ID `17494006920`).
+- Hosted Docker `e2e` run [`50932320186`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50932320186)
+  passed in **2m57s**: 78/78 unit, 11/11 Chromium UI contracts, project contract (38 Markdown files),
+  readiness (1 attempt / 461 ms), 1/1 API contract, **7/7 E2E scenarios** (`36s 564ms` total /
+  `36s 841ms` real), 7 scenario JSON files (`npm run test:report-data`), report render + Pages
+  artifact upload (`3,104,659 bytes`, Artifact ID `17494037866`), and teardown.
+
+---
+
 *Session logged: 2026-12-21. Author: Antigravity, directed by Gary Brooks.*

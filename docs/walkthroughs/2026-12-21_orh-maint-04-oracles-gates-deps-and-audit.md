@@ -98,6 +98,19 @@ verified on hosted Linux PR CI):
   - `dependency-audit` run [`50930445758`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50930445758): **PASS** (17s) - `0` prod / `0` high vulnerabilities; uploaded `dependency-audit-evidence` (`620 bytes`, Artifact ID `17492108634`).
   - `e2e` run [`50930445958`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50930445958): **PASS** (3m0s) - 78/78 unit tests, 11/11 Chromium UI contracts, clean Docker readiness (1 attempt, 608ms), 1/1 API contract, **7/7 E2E scenarios** (`36s 928ms` total / `37s 315ms` real), `npm run test:report-data` (`7` scenario JSON files), Serenity HTML render + Pages artifact upload (`3,108,304 bytes`, Artifact ID `17493332694`), and teardown. `deploy-pages` correctly skipped on PR.
 
+- Post-evidence CI race (`dae4560` -> `bf52096`):
+  - `e2e` run [`50931480308`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50931480308)
+    exposed a pre-search row-detachment race (`scrollIntoViewIfNeeded: Element is not attached to
+    the DOM` 12-38 ms after clicking `Search` when the target employee already appeared in the
+    unfiltered Employee List).
+  - Commit `bf52096` added `submitSearch()` in `src/tasks/SearchForEmployee.ts` (awaiting
+    `GET /api/v2/pim/employees` and `.oxd-table-loader` clearing before returning).
+  - Verified on `bf52096`: `dependency-audit` run [`50932320114`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50932320114)
+    (**PASS**, 15s, Artifact ID `17494006920`) and `e2e` run [`50932320186`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50932320186)
+    (**PASS**, 2m57s: 78/78 unit, 11/11 Chromium UI contracts, 38 Markdown files, readiness 461ms,
+    1/1 API contract, **7/7 E2E scenarios** in `36s 564ms` total / `36s 841ms` real, 7 scenario
+    JSONs, Pages artifact `3,104,659 bytes`, Artifact ID `17494037866`, teardown).
+
 ## Operational state and next steps
 
 - [PR #62](https://github.com/GBrooks1970/orangehrm-pim-automation/pull/62) remains **OPEN and UNMERGED** awaiting explicit owner merge authority from Gary Brooks.
