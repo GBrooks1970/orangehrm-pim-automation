@@ -1,7 +1,7 @@
 ---
 version: 1
 created: 2026-12-21T16:47Z
-updated: 2026-12-21T23:22Z
+updated: 2026-12-22T00:05Z
 project: orangehrm-pim-automation
 type: implementation-plan
 item: ORH-MAINT-04
@@ -10,6 +10,7 @@ approved: "2026-12-21"
 approved-by: Gary Brooks
 merge-authority: owner
 delivered: in-progress
+pull-request: https://github.com/GBrooks1970/orangehrm-pim-automation/pull/62
 language: en-GB
 ---
 
@@ -146,4 +147,37 @@ Open Dependabot PRs `#55` and `#61` are deliberately left open until after the o
 
 ## Outcome
 
-Implementation in progress on branch `maint/orh-maint-04-oracles-gates-deps-audit`. Will be updated with empirical local and hosted PR CI evidence before review.
+Implementation completed on branch `maint/orh-maint-04-oracles-gates-deps-audit` and opened as
+unmerged [PR #62](https://github.com/GBrooks1970/orangehrm-pim-automation/pull/62). Status remains
+`in-progress` (`delivered: in-progress`) pending explicit owner merge authority and post-merge
+exact-main CI + GitHub Pages verification.
+
+- **Commit sequence:** `cb83c99` (approval-first record) -> `e1a7e63` (isolated dependency alignment
+  + `semver@7.8.6` override) -> `a5c4f6c` (Workstreams 1 & 2) -> `99a0cc3` (Workstream 3) ->
+  `0fba97d` (Workstreams 4 & 5) -> `9e484a6` (OrangeHRM 5.8.1 `422 invalidParamKeys: ["empNumber"]`
+  cleanup read-back classification discovered on live CI run `50929048636`) -> evidence/log commit.
+- **Local verification (Node `v24.18.0`, Docker stopped locally):**
+  - `npm ci`: 207 packages added, 208 audited, `0` vulnerabilities.
+  - `npm run test:compatibility`: `Serenity/JS 3.50.0` + `Playwright 1.66.1` single core `~1.66.1`.
+  - `npm run typecheck`: exit `0`.
+  - `npm run test:unit`: **78/78 pass** (0 fail, 0 skipped, 32.49s).
+  - `npm audit --omit=dev`: `0` vulnerabilities; `npm audit --audit-level=high`: `0` vulnerabilities;
+    full `npm audit`: `0` vulnerabilities.
+  - `npm run test:target-contract`: pass.
+  - `npm run test:project-contract`: pass (`default=7`, `smoke=1`, 10 CI script calls, ordered
+    gates, SHA-pinned Actions, all relative Markdown links verified).
+  - `npm run test:ui-contract` (real Chromium): **11/11 pass** (0 fail, 0 skipped, 19.47s).
+  - All six mandatory negative controls (`R-01`, `R-02`, `R-04`, `R-05`, `ORH-CAND-01`,
+    `ORH-CAND-02`/`R-07`/`R-08`) empirically proven.
+- **Hosted GitHub Actions PR CI (on `9e484a6`, full Docker Compose OrangeHRM 5.8.1 + MySQL 8.0.46):**
+  - `dependency-audit` run [`50930445758`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50930445758):
+    **PASS** (17s), `0` prod / `0` high vulnerabilities, uploaded `dependency-audit-evidence` (620 bytes).
+  - `e2e` run [`50930445958`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50930445958):
+    **PASS** (3m0s), 78/78 unit, 11/11 Chromium UI contracts, Docker readiness (1 attempt, 608ms),
+    1/1 API contract, **7/7 E2E scenarios** (`36s 928ms` total / `37s 315ms` real),
+    `npm run test:report-data` (`7` scenario JSON files), Serenity HTML report render and Pages
+    artifact upload (`3,108,304 bytes`), teardown; `deploy-pages` correctly skipped on PR.
+- **Records:** See [implementation log](../implementation-logs/2026-12-21_orh-maint-04-oracles-gates-deps-and-audit.md)
+  and [walkthrough](../walkthroughs/2026-12-21_orh-maint-04-oracles-gates-deps-and-audit.md).
+- **Remaining gates:** Explicit owner merge of PR #62, post-merge exact-main `e2e` + `deploy-pages`
+  + live HTTP `200` verification, and closure of superseded Dependabot PRs `#55` and `#61`.
