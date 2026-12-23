@@ -23,9 +23,9 @@ jobs:
     outputs:
       report-uploaded: ${{ steps.upload-report.outcome == 'success' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.19.0
           cache: npm
@@ -85,20 +85,18 @@ jobs:
       # Run the active suite (excludes @deferred) against the local target. CI
       # default for screenshots is `failures` (see src/config/screenshots.ts).
       - name: Run suite
+        id: run-suite
         env:
           BASE_URL: http://localhost:8080
         run: npm test
 
       # Guard against publishing an empty-shell report: the ArtifactArchiver must
-      # have written Serenity JSON. A starved stdout formatter (only one is allowed)
-      # would silently produce none — render only when there is real run data.
+      # have written Serenity JSON. Skipped when Run suite never ran so early
+      # failures report a single root cause while failed E2E runs still render.
       - name: Verify report data exists
         id: report-data
-        if: always()
-        run: |
-          count=$(find docs/reports -name 'scenario-*.json' -size +2c | wc -l)
-          echo "Serenity scenario JSON files: ${count}"
-          test "${count}" -gt 0
+        if: always() && steps.run-suite.outcome != 'skipped'
+        run: npm run test:report-data
 
       # Render the HTML living documentation (Java 11+ is pre-installed on
       # ubuntu-latest; serenity-bdd writes to target/site/serenity/). Runs even on
@@ -115,7 +113,7 @@ jobs:
       - name: Upload Pages artifact
         id: upload-report
         if: always() && steps.render.outcome == 'success'
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: target/site/serenity
 
@@ -142,4 +140,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

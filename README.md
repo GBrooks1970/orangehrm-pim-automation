@@ -37,7 +37,8 @@ When starting, resuming or delegating work, answer these questions.
 
 ### Project checks
 
-Use the [CI workflow](.github/workflows/ci.yml) for the exact steps and pins.
+Use the [CI workflow](.github/workflows/ci.yml) and [weekly dependency-audit workflow](.github/workflows/dependency-audit.yml)
+for the exact steps and SHA-pinned Actions.
 
 Use Node 24.19.0 and `npm ci`. Run the following checks in order.
 
@@ -45,6 +46,7 @@ Use Node 24.19.0 and `npm ci`. Run the following checks in order.
 npm run test:compatibility
 npm run typecheck
 npm run test:unit
+npm audit --omit=dev
 npm audit --audit-level=high
 npm run test:target-contract
 npm run test:project-contract
@@ -56,7 +58,7 @@ Playwright Chromium and run `npm run test:ui-contract`.
 Follow the [run instructions](#run-instructions) on an isolated local target.
 Check Docker storage first. Require Compose health, `npm run test:readiness`,
 warm-up, `npm run test:api-contract` and `npm test`. Check non-empty scenario
-data and `npm run test:report`. Inspect the test result even if Pages deployed.
+data (`npm run test:report-data`) and `npm run test:report`. Inspect the test result even if Pages deployed.
 Clean up the stack you created and preserve existing volumes.
 
 ### Delivery and handover
@@ -96,8 +98,11 @@ npm install
 # Run the full active suite (excludes quarantined scenarios)
 npm test
 
-# Run the fast SUT-independent API-policy and target-safety tests
+# Run the fast SUT-independent policy, auth, ownership, and contract unit tests
 npm run test:unit
+
+# Run the real-Chromium HTML fixture contracts (requires Playwright Chromium, no Docker)
+npm run test:ui-contract
 
 # With the local stack running, verify unique employee create/reuse/read-back/cleanup semantics
 BASE_URL=http://localhost:8080 npm run test:api-contract
@@ -111,10 +116,11 @@ npm run test:smoke:local
 # Verify that every profile loads the loopback guard
 npm run test:target-contract
 
-# Verify 7/1 scenario counts, CI command declarations/order, image/report contracts, and links
+# Verify 7/1 scenario counts, CI command order, SHA-pinned Actions, image/report contracts, and links
 npm run test:project-contract
 
-# Audit the locked development/test toolchain
+# Audit production and locked development/test dependencies
+npm audit --omit=dev
 npm audit --audit-level=high
 
 # Visible browser, for debugging
@@ -125,6 +131,9 @@ npm run test:compatibility
 
 # Type check only
 npm run typecheck
+
+# Verify non-empty Serenity scenario JSON exists before rendering
+npm run test:report-data
 
 # Generate the Serenity living-documentation report from the last run
 npm run test:report

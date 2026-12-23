@@ -38,13 +38,11 @@ export const AddEmployee = {
             Wait.upTo(RENDER).until(PersonalDetailsPage.nameHeading, isVisible()),
         ),
 
-    // Add the employee and create a login account. The unique username and its
-    // employee association are retained in the actor's scenario-scoped notepad;
+    // Add the employee and create a login account. The unique bounded username and
+    // its employee association are retained in the actor's scenario-scoped notepad;
     // Masked prevents the password from appearing in Serenity activity details.
-    withLoginDetails: (firstName: string, lastName: string) => {
-        const username = `${firstName}.${lastName}.${Date.now().toString(36)}`.toLowerCase();
-
-        return Task.where(`#actor adds an employee named "${firstName} ${lastName}" with login details`,
+    withLoginDetails: (firstName: string, lastName: string, username: string) =>
+        Task.where(`#actor adds an employee named "${firstName} ${lastName}" with login details`,
             rememberIssuedAccount(username, firstName, lastName),
             openForm(),
             Enter.theValue(firstName).into(AddEmployeePage.firstNameField),
@@ -57,8 +55,7 @@ export const AddEmployee = {
             Enter.theValue(Masked.valueOf(ISSUED_PASSWORD)).into(AddEmployeePage.loginConfirmPasswordField),
             Click.on(AddEmployeePage.saveButton),
             Wait.upTo(RENDER).until(PersonalDetailsPage.nameHeading, isVisible()),
-        );
-    },
+        ),
 
     // Attempt to add an employee reusing an Employee Id that is already taken. The
     // form is expected to reject the submission and stay put; the validation steps

@@ -63,18 +63,23 @@ test('successful create is read back by empNumber and returns the exact identity
     assert.match(calls[2].input, /empNumber=42/);
 });
 
-test('UI-created employee lookup never creates a fallback record', async () => {
-    const { client, calls } = queuedClient(response(200, { data: [] }));
+test('UI-created employee lookup returns undefined when absent and never creates a fallback record', async () => {
+    const { client, calls } = queuedClient(
+        response(200, { data: [] }),
+        response(200, { data: [] }),
+    );
 
+    assert.equal(await client.findEmployee('Aurora', 'VegaABC123'), undefined);
     await assert.rejects(
         client.requireEmployee('Aurora', 'VegaABC123'),
         /did not find the exact persisted identity/,
     );
-    assert.equal(calls.length, 1);
+    assert.equal(calls.length, 2);
     assert.equal(calls[0].init?.method, undefined);
+    assert.equal(calls[1].init?.method, undefined);
 });
 
-test('owned cleanup deletes only an exact identity and verifies absence', async () => {
+test('owned cleanup deletes only an exact identity by empNumber and verifies absence', async () => {
     const { client, calls } = queuedClient(
         response(200, { data: [employee] }),
         response(200, { data: [] }),
@@ -83,9 +88,10 @@ test('owned cleanup deletes only an exact identity and verifies absence', async 
 
     assert.equal(await client.deleteOwnedEmployee(employee), 'deleted');
     assert.equal(calls.length, 3);
+    assert.match(calls[0].input, /empNumber=42/);
     assert.equal(calls[1].init?.method, 'DELETE');
     assert.deepEqual(JSON.parse(String(calls[1].init?.body)), { ids: [42] });
-    assert.match(calls[2].input, /nameOrId=Odis\+Adalwin/);
+    assert.match(calls[2].input, /empNumber=42/);
 });
 
 test('owned cleanup refuses an empNumber whose captured identity no longer matches', async () => {
@@ -105,6 +111,28 @@ test('owned cleanup verifies a record already removed by the scenario', async ()
 
     assert.equal(await client.deleteOwnedEmployee(employee), 'already-absent');
     assert.equal(calls.length, 1);
+});
+
+test('owned cleanup recognises OrangeHRM 5.8.1 422 empNumber-not-found on pre- and post-delete read-back', async () => {
+    const empNumberNotFound = {
+        error: {
+            status: '422',
+            message: 'Invalid Parameter',
+            data: { invalidParamKeys: ['empNumber'] },
+        },
+    };
+
+    const alreadyDeleted = queuedClient(response(422, empNumberNotFound));
+    assert.equal(await alreadyDeleted.client.deleteOwnedEmployee(employee), 'already-absent');
+    assert.equal(alreadyDeleted.calls.length, 1);
+
+    const postDeleteNotFound = queuedClient(
+        response(200, { data: [employee] }),
+        response(200, { data: [] }),
+        response(422, empNumberNotFound),
+    );
+    assert.equal(await postDeleteNotFound.client.deleteOwnedEmployee(employee), 'deleted');
+    assert.equal(postDeleteNotFound.calls.length, 3);
 });
 
 test('expected duplicate response succeeds only after exact-id read-back', async () => {

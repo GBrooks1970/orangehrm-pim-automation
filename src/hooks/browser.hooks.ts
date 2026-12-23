@@ -83,31 +83,48 @@ Before(async () => {
     ));
 });
 
-// Delete only identities captured as created by this scenario. Exact pre-delete
-// read-back prevents a stale/misbound empNumber from deleting someone else's
-// record; a management scenario that already deleted its employee is verified as
-// absent. Cleanup runs after failures too and reports every cleanup problem.
+// Delete only identities captured as created by this scenario. Pending UI-created
+// names are checked first so a post-save UI wait timeout still cleans up persisted
+// records. Exact pre-delete read-back prevents a stale/misbound empNumber from
+// deleting someone else's record; a management scenario that already deleted its
+// employee is verified as absent. Cleanup always closes the ownership registry in
+// `finally` and reports every cleanup problem.
 After(async () => {
-    const ownership = scenarioOwnership();
     const failures: string[] = [];
 
-    for (const employee of ownership.ownedEmployees().reverse()) {
-        try {
-            await OrangeHrm.deleteOwnedEmployee(employee);
-        } catch (error) {
-            failures.push(error instanceof Error ? error.message : String(error));
+    try {
+        const ownership = scenarioOwnership();
+
+        for (const pending of ownership.pendingEmployeeNames()) {
+            try {
+                const persisted = await OrangeHrm.findEmployee(pending.firstName, pending.lastName);
+                if (persisted) {
+                    ownership.ownEmployee(persisted);
+                }
+            } catch (error) {
+                failures.push(error instanceof Error ? error.message : String(error));
+            }
         }
+
+        for (const employee of ownership.ownedEmployees().reverse()) {
+            try {
+                await OrangeHrm.deleteOwnedEmployee(employee);
+            } catch (error) {
+                failures.push(error instanceof Error ? error.message : String(error));
+            }
+        }
+
+        for (const user of ownership.ownedUsers()) {
+            try {
+                await OrangeHrm.verifyOwnedUserInactive(user);
+            } catch (error) {
+                failures.push(error instanceof Error ? error.message : String(error));
+            }
+        }
+    } finally {
+        endScenarioOwnership();
     }
 
-    for (const user of ownership.ownedUsers()) {
-        try {
-            await OrangeHrm.verifyOwnedUserInactive(user);
-        } catch (error) {
-            failures.push(error instanceof Error ? error.message : String(error));
-        }
-    }
-
-    endScenarioOwnership();
     if (failures.length > 0) {
         throw new Error(`Scenario-owned cleanup failed:\n- ${failures.join('\n- ')}`);
     }

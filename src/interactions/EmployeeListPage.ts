@@ -1,5 +1,6 @@
-import { By, PageElement, PageElements } from '@serenity-js/web';
+import { By, PageElement } from '@serenity-js/web';
 import { webUrl } from '../serenity.config';
+import { autocompleteOptionXpath, employeeRowXpath } from './xpath';
 
 // The PIM "Employee List" — the search filters and the results table. The
 // Employee Name filter is a debounced autocomplete; SearchForEmployee waits for
@@ -11,36 +12,39 @@ export const EmployeeListPage = {
         `//label[normalize-space(.)='Employee Name']/ancestor::div[contains(@class,'oxd-input-group')]//input`))
         .describedAs('Employee Name filter'),
 
-    // The debounced autocomplete that drops under the name filter, and its first
-    // selectable option. Waiting on these lets the debounce settle before acting,
-    // rather than racing it (docs/screenplay-guide.md).
+    // The debounced autocomplete that drops under the name filter, its loading
+    // placeholder, and an option matched by the expected employee's name.
     autocompleteDropdown: PageElement.located(By.css('.oxd-autocomplete-dropdown'))
         .describedAs('employee-name autocomplete dropdown'),
-    firstAutocompleteOption: PageElement.located(By.css('.oxd-autocomplete-dropdown .oxd-autocomplete-option'))
-        .describedAs('first employee-name autocomplete option'),
+    autocompleteSearching: PageElement.located(By.xpath(
+        `//div[contains(concat(' ', normalize-space(@class), ' '), ' oxd-autocomplete-dropdown ')]` +
+        `//*[contains(normalize-space(.), 'Searching')]`))
+        .describedAs('employee-name autocomplete searching indicator'),
+    autocompleteOptionMatching: (name: string) => PageElement.located(By.xpath(autocompleteOptionXpath(name)))
+        .describedAs(`employee-name autocomplete option matching "${name}"`),
 
     searchButton: PageElement.located(By.xpath(`//button[normalize-space(.)='Search']`))
         .describedAs('Search button'),
 
-    // Rows of the results table.
-    resultRows: PageElements.located(By.css('.oxd-table-body .oxd-table-row'))
-        .describedAs('employee list rows'),
+    tableLoader: PageElement.located(By.css('.oxd-table-loader'))
+        .describedAs('employee list loading indicator'),
 
-    // Shown when a filter matches nothing — the settled "absent" state asserted
-    // after a delete.
+    // Shown in the results-area record-count header when a filter matches nothing —
+    // scoped to the paper container so it never matches the autocomplete dropdown.
     noRecordsBanner: PageElement.located(By.xpath(
-        `//div[contains(@class,'oxd-table-body')]//*[normalize-space(.)='No Records Found']`))
+        `//div[contains(concat(' ', normalize-space(@class), ' '), ' orangehrm-paper-container ')]` +
+        `//span[normalize-space(.)='No Records Found']`))
         .describedAs('"No Records Found" banner'),
 
-    // Per-row actions. After filtering to a single employee, the only row carries
-    // an edit (pencil) and a delete (trash) icon button — addressed by the icon
-    // class via an xpath predicate (Serenity's CSS engine does not match `:has`).
-    firstRowEditButton: PageElement.located(By.xpath(
-        `(//div[contains(@class,'oxd-table-body')]//button[.//i[contains(@class,'bi-pencil-fill')]])[1]`))
-        .describedAs('edit (open record) button on the first row'),
-    firstRowDeleteButton: PageElement.located(By.xpath(
-        `(//div[contains(@class,'oxd-table-body')]//button[.//i[contains(@class,'bi-trash')]])[1]`))
-        .describedAs('delete button on the first row'),
+    // Row-anchored per-employee actions: composed on the same browser-native row
+    // predicate as EmployeeListRows.matching so an action cannot click a stale
+    // row-1 button while a search refresh is still replacing the table body.
+    editButtonFor: (name: string) => PageElement.located(By.xpath(
+        `${employeeRowXpath(name)}//button[.//i[contains(@class,'bi-pencil-fill')]]`))
+        .describedAs(`edit (open record) button for "${name}"`),
+    deleteButtonFor: (name: string) => PageElement.located(By.xpath(
+        `${employeeRowXpath(name)}//button[.//i[contains(@class,'bi-trash')]]`))
+        .describedAs(`delete button for "${name}"`),
 
     // The deletion confirmation modal.
     confirmDeleteButton: PageElement.located(By.xpath(`//button[normalize-space(.)='Yes, Delete']`))

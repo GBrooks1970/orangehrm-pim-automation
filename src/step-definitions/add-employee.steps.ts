@@ -2,7 +2,6 @@ import { When, Then } from '@cucumber/cucumber';
 import { actorCalled, Duration, notes, Wait } from '@serenity-js/core';
 import { Ensure, equals, isPresent } from '@serenity-js/assertions';
 import { AddEmployee } from '../tasks/AddEmployee';
-import { SearchForEmployee } from '../tasks/SearchForEmployee';
 import { OpenEmployeeRecord } from '../tasks/OpenEmployeeRecord';
 import { EmployeeListRows } from '../questions/EmployeeListRows';
 import { PersonalDetails } from '../questions/PersonalDetails';
@@ -17,6 +16,7 @@ const SETTLE = Duration.ofSeconds(15);
 When('I add an employee named {string} {string}', async (firstName: string, lastName: string) => {
     const ownership = scenarioOwnership();
     const physical = ownership.employeeName(firstName, lastName);
+    ownership.expectEmployeeCreation(physical);
     await actorCalled('User').attemptsTo(
         AddEmployee.named(physical.firstName, physical.lastName),
     );
@@ -26,18 +26,20 @@ When('I add an employee named {string} {string}', async (firstName: string, last
 When('I add an employee named {string} {string} with login details', async (firstName: string, lastName: string) => {
     const ownership = scenarioOwnership();
     const physical = ownership.employeeName(firstName, lastName);
+    const username = ownership.username(physical.firstName, physical.lastName);
+    ownership.expectEmployeeCreation(physical);
     await actorCalled('User').attemptsTo(
-        AddEmployee.withLoginDetails(physical.firstName, physical.lastName),
+        AddEmployee.withLoginDetails(physical.firstName, physical.lastName, username),
     );
     ownership.ownEmployee(await OrangeHrm.requireEmployee(physical.firstName, physical.lastName));
 });
 
-// Shared across add, search and delete: search the list, then assert the row has
-// settled into view (the list can briefly lag a create — docs/qa-strategy.md §5).
+// Pure read-only presence assertion against the currently filtered Employee List
+// results (never navigates away or re-searches, so the preceding `When` search is
+// genuinely exercised — R-01).
 Then('the employee {string} should appear in the employee list', async (name: string) => {
     const physicalName = scenarioOwnership().resolveEmployeeName(name);
     await actorCalled('User').attemptsTo(
-        SearchForEmployee.selecting(physicalName),
         Wait.upTo(SETTLE).until(EmployeeListRows.matching(physicalName), isPresent()),
     );
 });

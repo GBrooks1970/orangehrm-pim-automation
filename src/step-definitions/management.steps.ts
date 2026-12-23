@@ -1,10 +1,13 @@
 import { When, Then } from '@cucumber/cucumber';
 import { actorCalled, Duration, Wait } from '@serenity-js/core';
-import { equals, isPresent, not } from '@serenity-js/assertions';
+import { Ensure, equals, isPresent, not } from '@serenity-js/assertions';
+import { isVisible, Page } from '@serenity-js/web';
 import { SearchForEmployee } from '../tasks/SearchForEmployee';
 import { OpenEmployeeRecord } from '../tasks/OpenEmployeeRecord';
 import { EditPersonalDetails } from '../tasks/EditPersonalDetails';
 import { DeleteEmployee } from '../tasks/DeleteEmployee';
+import { EmployeeListPage } from '../interactions/EmployeeListPage';
+import { PersonalDetailsPage } from '../interactions/PersonalDetailsPage';
 import { EmployeeListRows } from '../questions/EmployeeListRows';
 import { PersonalDetails } from '../questions/PersonalDetails';
 import { scenarioOwnership } from '../support/ScenarioOwnership';
@@ -12,9 +15,26 @@ import { scenarioOwnership } from '../support/ScenarioOwnership';
 const SETTLE = Duration.ofSeconds(15);
 
 When('I search the employee list for {string}', async (term: string) => {
-    const physicalTerm = scenarioOwnership().resolveEmployeeName(term);
+    const ownership = scenarioOwnership();
+    const normalised = term.trim().replace(/\s+/g, ' ');
+    const physicalExact = ownership.resolveEmployeeName(term);
+    if (physicalExact !== normalised) {
+        await actorCalled('User').attemptsTo(
+            SearchForEmployee.selecting(physicalExact),
+        );
+        return;
+    }
+
+    const matchingOwned = ownership.findOwnedEmployeeMatching(term);
+    if (matchingOwned) {
+        await actorCalled('User').attemptsTo(
+            SearchForEmployee.selecting(term, matchingOwned.fullName),
+        );
+        return;
+    }
+
     await actorCalled('User').attemptsTo(
-        SearchForEmployee.selecting(physicalTerm),
+        SearchForEmployee.byNameText(term),
     );
 });
 
@@ -31,10 +51,14 @@ When('I set the nationality to {string}', async (value: string) => {
     );
 });
 
+// Reload Personal Details before asserting so the test proves database persistence
+// rather than passing on unsaved client-side dropdown text (R-03).
 Then('the employee record should show the nationality {string}', async (value: string) => {
     await actorCalled('User').attemptsTo(
-        // Poll the persisted value rather than read once: the form re-renders after
-        // the save before the dropdown settles on the stored nationality.
+        Page.current().reload(),
+        Wait.upTo(SETTLE).until(PersonalDetailsPage.nameHeading, isVisible()),
+        Wait.upTo(SETTLE).until(PersonalDetailsPage.formLoader, not(isPresent())),
+        Wait.upTo(SETTLE).until(PersonalDetailsPage.nationalityDropdown, isVisible()),
         Wait.upTo(SETTLE).until(PersonalDetails.nationality(), equals(value)),
     );
 });
@@ -46,11 +70,15 @@ When('I delete the employee {string}', async (name: string) => {
     );
 });
 
-// Assert the settled, post-delete state: re-search and confirm the row is gone.
+// Assert the settled, post-delete state: re-search, wait for the table loader to
+// finish and the results-area "No Records Found" banner to appear (never a vacuous
+// poll while the table is still loading), then confirm the row is absent (R-02).
 Then('the employee {string} should not appear in the employee list', async (name: string) => {
     const physicalName = scenarioOwnership().resolveEmployeeName(name);
     await actorCalled('User').attemptsTo(
         SearchForEmployee.byNameText(physicalName),
-        Wait.upTo(SETTLE).until(EmployeeListRows.matching(physicalName), not(isPresent())),
+        Wait.upTo(SETTLE).until(EmployeeListPage.tableLoader, not(isPresent())),
+        Wait.upTo(SETTLE).until(EmployeeListPage.noRecordsBanner, isVisible()),
+        Ensure.that(EmployeeListRows.matching(physicalName), not(isPresent())),
     );
 });

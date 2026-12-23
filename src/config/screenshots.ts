@@ -4,24 +4,34 @@ import { Photographer, TakePhotosOfFailures, TakePhotosOfInteractions } from '@s
 // Screenshots in the Serenity BDD report are produced by the Photographer crew
 // member, gated by environment so they are rich locally and lean in CI.
 //
-//   - Locally (interactive, exploratory): screenshots ON by default — an
-//     illustrated report is the point. No env var needed.
-//   - In CI (publishes the report on every green main push): OFF by default, so
-//     the published GitHub Pages artifact stays small and the cold OrangeHRM SPA
-//     is not slowed by a capture after every interaction.
+//   - Locally (interactive, exploratory): `all` by default — an illustrated
+//     report is the point. No env var needed.
+//   - In CI (publishes the report on every green main push): `failures` by
+//     default, so the published GitHub Pages artifact stays lean and the cold
+//     OrangeHRM SPA is not slowed by a capture after every passing interaction,
+//     while failing steps still capture diagnostic evidence.
 //
 // A single SCREENSHOTS override beats the environment default in both directions.
+// Unrecognised non-empty values fail fast rather than silently falling back.
 // See docs/qa-strategy.md §4 and backlog #5.
 
-type Mode = 'off' | 'failures' | 'all';
+export type ScreenshotMode = 'off' | 'failures' | 'all';
 
-function resolveMode(): Mode {
-    const explicit = process.env.SCREENSHOTS?.toLowerCase();
-    if (explicit === 'off' || explicit === 'failures' || explicit === 'all') {
-        return explicit;
+export function resolveScreenshotMode(
+    env: { SCREENSHOTS?: string; CI?: string } = process.env,
+): ScreenshotMode {
+    const raw = env.SCREENSHOTS;
+    if (raw !== undefined && raw.trim() !== '') {
+        const explicit = raw.trim().toLowerCase();
+        if (explicit === 'off' || explicit === 'failures' || explicit === 'all') {
+            return explicit;
+        }
+        throw new Error(
+            `Invalid SCREENSHOTS value "${raw}". Expected one of: off, failures, all.`,
+        );
     }
     // No explicit override: default by environment. GitHub Actions sets CI=true.
-    const isCI = process.env.CI === 'true';
+    const isCI = env.CI === 'true';
     return isCI ? 'failures' : 'all';
 }
 
@@ -30,11 +40,11 @@ function resolveMode(): Mode {
  * are off (the caller then adds nothing to the crew — zero overhead, crew
  * identical to the no-screenshots baseline).
  *
- * Default: ON locally (every interaction), `failures` in CI. Override with
+ * Default: `all` locally (every interaction), `failures` in CI. Override with
  * `SCREENSHOTS=off|failures|all`.
  */
 export function photographer(): StageCrewMember | null {
-    switch (resolveMode()) {
+    switch (resolveScreenshotMode()) {
         case 'all':
             return Photographer.whoWill(TakePhotosOfInteractions);
         case 'failures':

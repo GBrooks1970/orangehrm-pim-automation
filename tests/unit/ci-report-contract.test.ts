@@ -32,3 +32,40 @@ test('deploying main without an uploaded report is rejected', () => {
     assert.notEqual(broken, workflow);
     assert.throws(() => verifyReportPublicationContract(broken), /Pages deployment must require/);
 });
+
+test('an empty workflow is rejected', () => {
+    assert.throws(() => verifyReportPublicationContract(''), /must not be empty/);
+    assert.throws(() => verifyReportPublicationContract('   \n  '), /must not be empty/);
+});
+
+test('a workflow missing the report-data or render step is rejected', () => {
+    const missingReportData = workflow.replace('- name: Verify report data exists', '- name: Something else');
+    assert.notEqual(missingReportData, workflow);
+    assert.throws(() => verifyReportPublicationContract(missingReportData), /Missing CI step: Verify report data exists/);
+
+    const missingRender = workflow.replace('- name: Generate living documentation', '- name: Something else');
+    assert.notEqual(missingRender, workflow);
+    assert.throws(() => verifyReportPublicationContract(missingRender), /Missing CI step: Generate living documentation/);
+});
+
+test('removing the scenario-count enforcement from Verify report data exists is rejected', () => {
+    const broken = workflow.replace('npm run test:report-data', 'echo "skip count check"');
+    assert.notEqual(broken, workflow);
+    assert.throws(() => verifyReportPublicationContract(broken), /must invoke npm run test:report-data/);
+});
+
+test('missing run-suite step id or unconditional Verify report data exists is rejected', () => {
+    const missingId = workflow.replace('        id: run-suite\n', '');
+    assert.notEqual(missingId, workflow);
+    assert.throws(() => verifyReportPublicationContract(missingId), /must declare id: run-suite/);
+
+    const unconditional = workflow.replace(
+        "if: always() && steps.run-suite.outcome != 'skipped'",
+        'if: always()',
+    );
+    assert.notEqual(unconditional, workflow);
+    assert.throws(
+        () => verifyReportPublicationContract(unconditional),
+        /must be skipped when Run suite did not run/,
+    );
+});

@@ -177,3 +177,41 @@ test('satisfiesPeerRange handles tilde, caret, and exact ranges', () => {
     assert.equal(satisfiesPeerRange('1.63.0', '1.63.0'), true);
     assert.equal(satisfiesPeerRange('1.63.1', '1.63.0'), false);
 });
+
+test('manifest with no direct @serenity-js/* dependencies is rejected', () => {
+    assert.throws(
+        () => verifyPlaywrightSerenityCompatibility({ devDependencies: { playwright: '1.63.0' } }, alignedLockfile),
+        /must declare direct @serenity-js\/\* dependencies/,
+    );
+});
+
+test('empty lockfile is rejected', () => {
+    assert.throws(
+        () => verifyPlaywrightSerenityCompatibility(alignedManifest, {}),
+        /missing the root "" package entry/,
+    );
+    assert.throws(
+        () => verifyPlaywrightSerenityCompatibility(alignedManifest, { packages: {} }),
+        /missing the root "" package entry/,
+    );
+});
+
+test('lockfile missing Serenity or playwright-core package entries is rejected', () => {
+    const withoutSerenityPlaywright: LockfileInput = {
+        packages: { ...alignedLockfile.packages },
+    };
+    delete withoutSerenityPlaywright.packages!['node_modules/@serenity-js/playwright'];
+    assert.throws(
+        () => verifyPlaywrightSerenityCompatibility(alignedManifest, withoutSerenityPlaywright),
+        /missing node_modules\/@serenity-js\/playwright/,
+    );
+
+    const withoutCore: LockfileInput = {
+        packages: { ...alignedLockfile.packages },
+    };
+    delete withoutCore.packages!['node_modules/playwright-core'];
+    assert.throws(
+        () => verifyPlaywrightSerenityCompatibility(alignedManifest, withoutCore),
+        /must resolve node_modules\/playwright-core/,
+    );
+});

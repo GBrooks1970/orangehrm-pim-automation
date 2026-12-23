@@ -4,6 +4,7 @@ import {
     classifyEmployeeIdCreateFailure,
     classifyEmployeeLookup,
     isAuthenticationRejected,
+    isEmployeeNumberNotFoundError,
     isEmployeeRecordIdentity,
     isInstallerRoute,
     matchesRequestedEmployeeIdentity,
@@ -25,8 +26,8 @@ import type { ScenarioUserIdentity } from '../support/ScenarioOwnership';
  * performs the login exchange once per run (called from the BeforeAll hook):
  *
  *   1. GET the login page to obtain a session cookie and the CSRF `_token`.
- *   2. POST those plus the credentials to `auth/validate`, which establishes the
- *      authenticated session on that cookie.
+ *   2. POST those plus the credentials to `auth/validate`, requiring a 3xx
+ *      redirect to a non-login, non-installer Location before caching the cookie.
  *
  * The resulting cookie is reused two ways: as the `Cookie` header on API seed
  * calls, and injected into the browser so scenarios start logged in without
@@ -59,18 +60,190 @@ interface SystemUser {
     };
 }
 
-let session: Cookie | undefined;
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+export type UrlBuilder = (path: string) => string;
 
-type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
-type UrlBuilder = (path: string) => string;
+export interface OrangeHrmAuthOptions {
+    baseUrl?: string;
+    username?: string;
+    password?: string;
+    fetchImpl?: FetchLike;
+    urlFor?: UrlBuilder;
+}
+
+/**
+ * Testable authentication and readiness-probe boundary. Transport and URL
+ * construction are injected so non-redirect responses (500/403/200/missing
+ * Location) and retry resets can be exercised deterministically without Docker.
+ */
+export class OrangeHrmSessionClient {
+    private session: Cookie | undefined;
+
+    constructor(private readonly options: OrangeHrmAuthOptions = {}) {}
+
+    private get fetchImpl(): FetchLike {
+        return this.options.fetchImpl ?? fetch;
+    }
+
+    private get baseUrl(): string {
+        return this.options.baseUrl ?? BASE_URL;
+    }
+
+    private urlFor(path: string): string {
+        if (this.options.urlFor) {
+            return this.options.urlFor(path);
+        }
+        return `${this.baseUrl}/web/index.php/${path.replace(/^\/+/, '')}`;
+    }
+
+    resetSession(): void {
+        this.session = undefined;
+    }
+
+    hasSession(): boolean {
+        return this.session !== undefined;
+    }
+
+    sessionCookie(): Cookie {
+        if (!this.session) {
+            throw new Error(
+                'OrangeHrm.authenticate() must run before the session cookie is read ' +
+                '(it is called in the BeforeAll hook in src/hooks/browser.hooks.ts).',
+            );
+        }
+        return this.session;
+    }
+
+    async authenticate(signal?: AbortSignal): Promise<Cookie> {
+        if (this.session) return this.session;
+
+        const baseUrl = this.baseUrl;
+        const username = this.options.username
+            ?? process.env.ORANGEHRM_ADMIN_USERNAME
+            ?? (isLocalExecutionTarget(baseUrl) ? 'Admin' : undefined);
+        const password = this.options.password
+            ?? process.env.ORANGEHRM_ADMIN_PASSWORD
+            ?? (isLocalExecutionTarget(baseUrl) ? 'admin123' : undefined);
+        if (!username || !password) {
+            throw new Error(
+                `Refusing to authenticate against a non-localhost target (${baseUrl}) ` +
+                `with default credentials. Set ORANGEHRM_ADMIN_USERNAME and ` +
+                `ORANGEHRM_ADMIN_PASSWORD for this instance. The Admin/admin123 defaults ` +
+                `apply only to the local Docker test target.`,
+            );
+        }
+
+        // 1. GET the login page: capture the initial session cookie and the
+        //    CSRF `_token` the validate endpoint requires.
+        const loginPage = await this.fetchImpl(this.urlFor('auth/login'), { redirect: 'manual', signal });
+        const loginLocation = loginPage.headers.get('location') ?? '';
+        if (isInstallerRoute(loginLocation)) {
+            throw new Error(
+                `OrangeHRM is serving its installer (${loginLocation}) instead of the installed login surface. ` +
+                `Verify the mounted provisioning/Conf.php and seeded database.`,
+            );
+        }
+        let cookie = parseSetCookies(loginPage.headers.get('set-cookie'))
+            .find(c => /orangehrm/i.test(c.name));
+        const html = await loginPage.text();
+        if (!loginPage.ok) {
+            throw new Error(
+                `OrangeHRM login surface is not ready at ${baseUrl} ` +
+                `(HTTP ${loginPage.status}): ${html.slice(0, 300)}`,
+            );
+        }
+        const token = /name="_token"\s+value="([^"]+)"/.exec(html)?.[1]
+            ?? /:token="&quot;([^&]+)&quot;"/.exec(html)?.[1];
+        if (!cookie || !token) {
+            throw new Error(
+                `Could not begin the OrangeHRM login exchange (cookie=${!!cookie}, ` +
+                `token=${!!token}). Is the app installed and reachable at ${baseUrl}?`,
+            );
+        }
+
+        // 2. POST credentials + token on that cookie to establish the session.
+        const form = new URLSearchParams({ _token: token, username, password });
+        const validate = await this.fetchImpl(this.urlFor('auth/validate'), {
+            method: 'POST',
+            redirect: 'manual',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                Cookie: `${cookie.name}=${cookie.value}`,
+            },
+            body: form.toString(),
+            signal,
+        });
+        // The validate response usually rotates the session cookie (session
+        // fixation defence); adopt the new one when present.
+        const rotated = parseSetCookies(validate.headers.get('set-cookie'))
+            .find(c => /orangehrm/i.test(c.name));
+        if (rotated) cookie = rotated;
+
+        // A successful login MUST be a 3xx redirect to a non-empty Location
+        // outside the installer and login routes. Non-redirect error statuses
+        // (500/403/200) or empty Location headers must never cache an unauthenticated session.
+        const location = (validate.headers.get('location') ?? '').trim();
+        if (isInstallerRoute(location)) {
+            throw new Error(
+                `OrangeHRM redirected authentication to its installer (${location}). ` +
+                `Verify the mounted provisioning/Conf.php and seeded database.`,
+            );
+        }
+        if (isAuthenticationRejected(location)) {
+            throw new Error(`OrangeHRM login was rejected for user "${username}" (redirected back to the login page).`);
+        }
+        if (validate.status < 300 || validate.status >= 400 || location.length === 0) {
+            const snippet = (await validate.text()).slice(0, 300);
+            throw new Error(
+                `OrangeHRM authentication did not return an authenticated redirect ` +
+                `(HTTP ${validate.status}, location="${location}"): ${snippet}`,
+            );
+        }
+
+        this.session = cookie;
+        return cookie;
+    }
+
+    /**
+     * Prove the authenticated PIM API surface is available without changing data.
+     * Used by the bounded readiness gate before warm-up or Cucumber begins.
+     */
+    async verifyEmployeeApiReady(signal?: AbortSignal): Promise<number> {
+        const cookie = this.sessionCookie();
+        const response = await this.fetchImpl(this.urlFor('api/v2/pim/employees?limit=1'), {
+            headers: { Cookie: `${cookie.name}=${cookie.value}` },
+            signal,
+        });
+        const detail = await response.text();
+        if (!response.ok) {
+            throw new Error(
+                `OrangeHRM authenticated employee API is not ready ` +
+                `(HTTP ${response.status}): ${detail}`,
+            );
+        }
+
+        try {
+            const payload = JSON.parse(detail) as { data?: unknown };
+            if (!Array.isArray(payload.data) || !payload.data.every(isEmployeeRecordIdentity)) {
+                throw new Error('response data is not an employee array');
+            }
+            return payload.data.length;
+        } catch (error) {
+            throw new Error(
+                `OrangeHRM authenticated employee API returned malformed data: ` +
+                `${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+    }
+}
+
+const defaultSessionClient = new OrangeHrmSessionClient();
 
 const systemUsersFor = async (username: string, operation: string): Promise<SystemUser[]> => {
-    if (!session) {
-        throw new Error(`${operation} requires an authenticated OrangeHRM session.`);
-    }
+    const cookie = defaultSessionClient.sessionCookie();
     const query = new URLSearchParams({ username, limit: '50' });
     const response = await fetch(webUrl(`api/v2/admin/users?${query.toString()}`), {
-        headers: { Cookie: `${session.name}=${session.value}` },
+        headers: { Cookie: `${cookie.name}=${cookie.value}` },
     });
     const detail = await response.text();
     if (!response.ok) {
@@ -228,33 +401,63 @@ export class EmployeeFixtureClient {
         );
     }
 
-    /** Require an exact UI-created employee without creating a fallback record. */
-    async requireEmployee(firstName: string, lastName: string): Promise<SeededEmployee> {
+    /** Look up an exact UI-created employee; returns undefined when absent without creating. */
+    async findEmployee(firstName: string, lastName: string): Promise<SeededEmployee | undefined> {
         const requested = { firstName, lastName };
-        const operation = `Reading UI-created employee "${firstName} ${lastName}"`;
+        const operation = `Looking up UI-created employee "${firstName} ${lastName}"`;
         const lookup = await this.lookupEmployee(
             { nameOrId: `${firstName} ${lastName}` },
             requested,
             operation,
         );
-        if (lookup.kind !== 'found') {
-            throw new Error(`${operation} did not find the exact persisted identity.`);
+        return lookup.kind === 'found' ? lookup.employee : undefined;
+    }
+
+    /** Require an exact UI-created employee without creating a fallback record. */
+    async requireEmployee(firstName: string, lastName: string): Promise<SeededEmployee> {
+        const found = await this.findEmployee(firstName, lastName);
+        if (!found) {
+            throw new Error(
+                `Reading UI-created employee "${firstName} ${lastName}" did not find the exact persisted identity.`,
+            );
         }
-        return lookup.employee;
+        return found;
+    }
+
+    private async getEmployeeByNumber(
+        empNumber: number,
+        operation: string,
+    ): Promise<SeededEmployee | undefined> {
+        const query = new URLSearchParams({ empNumber: String(empNumber), limit: '50' });
+        const response = await this.fetchImpl(
+            this.urlFor(`api/v2/pim/employees?${query.toString()}`),
+            { headers: this.authHeaders() },
+        );
+        const detail = await response.text();
+
+        if (!response.ok) {
+            if (isEmployeeNumberNotFoundError(response.status, detail)) {
+                return undefined;
+            }
+            throw new Error(`${operation} failed (HTTP ${response.status}): ${detail}`);
+        }
+
+        return this.parseEmployees(detail, operation)
+            .find(candidate => candidate.empNumber === empNumber);
     }
 
     /**
      * Delete only when empNumber and every captured identity field still match.
-     * An employee already removed by the scenario is a verified no-op.
+     * Queries by empNumber so name edits cannot evade cleanup; an employee
+     * already removed by the scenario (empty list or OrangeHRM 5.8.1's 422
+     * invalidParamKeys=["empNumber"]) is a verified no-op.
      */
     async deleteOwnedEmployee(employee: SeededEmployee): Promise<'deleted' | 'already-absent'> {
         const operation = `Cleaning scenario-owned employee ${employee.empNumber}`;
-        const exactName = `${employee.firstName} ${employee.lastName}`;
-        const before = await this.getEmployees(
-            { nameOrId: exactName },
+        const persisted = await this.getEmployeeByNumber(
+            employee.empNumber,
             `${operation} pre-delete read-back`,
         );
-        const persisted = before.find(candidate => candidate.empNumber === employee.empNumber);
         if (!persisted) return 'already-absent';
         if (!matchesRequestedEmployeeIdentity(persisted, employee)) {
             throw new Error(
@@ -276,11 +479,11 @@ export class EmployeeFixtureClient {
             throw new Error(`${operation} failed (HTTP ${response.status}): ${detail}`);
         }
 
-        const after = await this.getEmployees(
-            { nameOrId: exactName },
+        const stillPresent = await this.getEmployeeByNumber(
+            employee.empNumber,
             `${operation} post-delete read-back`,
         );
-        if (after.some(candidate => candidate.empNumber === employee.empNumber)) {
+        if (stillPresent) {
             throw new Error(`${operation} returned success but the exact employee is still present.`);
         }
         return 'deleted';
@@ -353,123 +556,23 @@ export const OrangeHrm = {
      * before any API task executes or any scenario logs the browser in.
      */
     authenticate: async (signal?: AbortSignal): Promise<void> => {
-        if (session) return;
+        await defaultSessionClient.authenticate(signal);
+    },
 
-        const username = process.env.ORANGEHRM_ADMIN_USERNAME
-            ?? (isLocalExecutionTarget(BASE_URL) ? 'Admin' : undefined);
-        const password = process.env.ORANGEHRM_ADMIN_PASSWORD
-            ?? (isLocalExecutionTarget(BASE_URL) ? 'admin123' : undefined);
-        if (!username || !password) {
-            throw new Error(
-                `Refusing to authenticate against a non-localhost target (${BASE_URL}) ` +
-                `with default credentials. Set ORANGEHRM_ADMIN_USERNAME and ` +
-                `ORANGEHRM_ADMIN_PASSWORD for this instance. The Admin/admin123 defaults ` +
-                `apply only to the local Docker test target.`,
-            );
-        }
-
-        // 1. GET the login page: capture the initial session cookie and the
-        //    CSRF `_token` the validate endpoint requires.
-        const loginPage = await fetch(webUrl('auth/login'), { redirect: 'manual', signal });
-        const loginLocation = loginPage.headers.get('location') ?? '';
-        if (isInstallerRoute(loginLocation)) {
-            throw new Error(
-                `OrangeHRM is serving its installer (${loginLocation}) instead of the installed login surface. ` +
-                `Verify the mounted provisioning/Conf.php and seeded database.`,
-            );
-        }
-        let cookie = parseSetCookies(loginPage.headers.get('set-cookie'))
-            .find(c => /orangehrm/i.test(c.name));
-        const html = await loginPage.text();
-        if (!loginPage.ok) {
-            throw new Error(
-                `OrangeHRM login surface is not ready at ${BASE_URL} ` +
-                `(HTTP ${loginPage.status}): ${html.slice(0, 300)}`,
-            );
-        }
-        const token = /name="_token"\s+value="([^"]+)"/.exec(html)?.[1]
-            ?? /:token="&quot;([^&]+)&quot;"/.exec(html)?.[1];
-        if (!cookie || !token) {
-            throw new Error(
-                `Could not begin the OrangeHRM login exchange (cookie=${!!cookie}, ` +
-                `token=${!!token}). Is the app installed and reachable at ${BASE_URL}?`,
-            );
-        }
-
-        // 2. POST credentials + token on that cookie to establish the session.
-        const form = new URLSearchParams({ _token: token, username, password });
-        const validate = await fetch(webUrl('auth/validate'), {
-            method: 'POST',
-            redirect: 'manual',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                Cookie: `${cookie.name}=${cookie.value}`,
-            },
-            body: form.toString(),
-            signal,
-        });
-        // The validate response usually rotates the session cookie (session
-        // fixation defence); adopt the new one when present.
-        const rotated = parseSetCookies(validate.headers.get('set-cookie'))
-            .find(c => /orangehrm/i.test(c.name));
-        if (rotated) cookie = rotated;
-
-        // A successful login redirects to the dashboard; a failure re-renders the
-        // login page (still 302, but back to auth/login).
-        const location = validate.headers.get('location') ?? '';
-        if (isInstallerRoute(location)) {
-            throw new Error(
-                `OrangeHRM redirected authentication to its installer (${location}). ` +
-                `Verify the mounted provisioning/Conf.php and seeded database.`,
-            );
-        }
-        if (isAuthenticationRejected(location)) {
-            throw new Error(`OrangeHRM login was rejected for user "${username}" (redirected back to the login page).`);
-        }
-        session = cookie;
+    /** Clear any cached admin session so the next authenticate() performs a fresh login. */
+    resetSession: (): void => {
+        defaultSessionClient.resetSession();
     },
 
     /** The admin session cookie resolved by {@link authenticate}. */
-    sessionCookie: (): Cookie => {
-        if (!session) {
-            throw new Error(
-                'OrangeHrm.authenticate() must run before the session cookie is read ' +
-                '(it is called in the BeforeAll hook in src/hooks/browser.hooks.ts).',
-            );
-        }
-        return session;
-    },
+    sessionCookie: (): Cookie => defaultSessionClient.sessionCookie(),
 
     /**
      * Prove the authenticated PIM API surface is available without changing data.
      * Used by the bounded readiness gate before warm-up or Cucumber begins.
      */
     verifyEmployeeApiReady: async (signal?: AbortSignal): Promise<number> => {
-        const cookie = OrangeHrm.sessionCookie();
-        const response = await fetch(webUrl('api/v2/pim/employees?limit=1'), {
-            headers: { Cookie: `${cookie.name}=${cookie.value}` },
-            signal,
-        });
-        const detail = await response.text();
-        if (!response.ok) {
-            throw new Error(
-                `OrangeHRM authenticated employee API is not ready ` +
-                `(HTTP ${response.status}): ${detail}`,
-            );
-        }
-
-        try {
-            const payload = JSON.parse(detail) as { data?: unknown };
-            if (!Array.isArray(payload.data) || !payload.data.every(isEmployeeRecordIdentity)) {
-                throw new Error('response data is not an employee array');
-            }
-            return payload.data.length;
-        } catch (error) {
-            throw new Error(
-                `OrangeHRM authenticated employee API returned malformed data: ` +
-                `${error instanceof Error ? error.message : String(error)}`,
-            );
-        }
+        return defaultSessionClient.verifyEmployeeApiReady(signal);
     },
 
     /**
@@ -478,6 +581,12 @@ export const OrangeHrm = {
      */
     createEmployee: async (employee: NewEmployee): Promise<SeededEmployee> => {
         return new EmployeeFixtureClient(OrangeHrm.sessionCookie()).createEmployee(employee);
+    },
+
+    /** Look up an exact UI-created employee without creating a fallback; returns undefined when absent. */
+    findEmployee: async (firstName: string, lastName: string): Promise<SeededEmployee | undefined> => {
+        return new EmployeeFixtureClient(OrangeHrm.sessionCookie())
+            .findEmployee(firstName, lastName);
     },
 
     /** Read back an exact UI-created employee; never creates a fallback. */

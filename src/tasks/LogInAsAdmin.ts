@@ -1,15 +1,12 @@
 import { Duration, Task, Wait } from '@serenity-js/core';
-import { By, Cookie, Navigate, PageElement, isVisible } from '@serenity-js/web';
+import { Cookie, Navigate, isVisible } from '@serenity-js/web';
 import { LoginPage } from '../interactions/LoginPage';
+import { TopBar } from '../interactions/TopBar';
 import { BASE_URL, webUrl } from '../serenity.config';
 import { OrangeHrm } from '../api/OrangeHrmApiClient';
 
 // OrangeHRM scopes its session cookie to the /web path on the target host.
 const APP_HOST = new URL(BASE_URL).hostname;
-
-// The OrangeHRM top bar, present on every authenticated page — proof the session
-// took without depending on any one module's content.
-const topBar = PageElement.located(By.css('.oxd-topbar-header')).describedAs('OrangeHRM top bar');
 
 // Establish an authenticated browser session WITHOUT re-driving the login form,
 // by reusing the admin session cookie the API client resolved once per run
@@ -23,6 +20,6 @@ export const LogInAsAdmin = {
             Navigate.to(LoginPage.url()),
             Cookie.set({ ...OrangeHrm.sessionCookie(), domain: APP_HOST, path: '/web' }),
             Navigate.to(webUrl('dashboard/index')),
-            Wait.upTo(Duration.ofSeconds(15)).until(topBar, isVisible()),
+            Wait.upTo(Duration.ofSeconds(15)).until(TopBar.header, isVisible()),
         ),
 };
