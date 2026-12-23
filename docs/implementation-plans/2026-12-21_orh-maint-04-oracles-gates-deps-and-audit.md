@@ -1,16 +1,18 @@
 ---
 version: 1
 created: 2026-12-21T16:47Z
-updated: 2026-12-22T00:15Z
+updated: 2026-12-23T10:48Z
 project: orangehrm-pim-automation
 type: implementation-plan
 item: ORH-MAINT-04
-status: in-progress
+status: implemented
 approved: "2026-12-21"
 approved-by: Gary Brooks
 merge-authority: owner
-delivered: in-progress
-pull-request: https://github.com/GBrooks1970/orangehrm-pim-automation/pull/62
+delivered: "2026-12-23"
+delivered-by: Antigravity (merged on owner authority)
+pull-request: GBrooks1970/orangehrm-pim-automation#62
+merge-commit: d5cb640
 language: en-GB
 ---
 
@@ -185,5 +187,4 @@ exact-main CI + GitHub Pages verification.
     `3,104,659 bytes`, teardown; `deploy-pages` correctly skipped on PR).
 - **Records:** See [implementation log](../implementation-logs/2026-12-21_orh-maint-04-oracles-gates-deps-and-audit.md)
   and [walkthrough](../walkthroughs/2026-12-21_orh-maint-04-oracles-gates-deps-and-audit.md).
-- **Remaining gates:** Explicit owner merge of PR #62, post-merge exact-main `e2e` + `deploy-pages`
-  + live HTTP `200` verification, and closure of superseded Dependabot PRs `#55` and `#61`.
+- **Merge & exact-head `main` verification (2026-12-23):** Final PR head `fb5ffb2` passed `e2e` ([`50933115829`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50933115829), 7/7 Docker E2E) and `dependency-audit` ([`50933115849`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/50933115849)). Owner authorised merge of [PR #62](https://github.com/GBrooks1970/orangehrm-pim-automation/pull/62) into `main` at `d5cb640` (`2026-12-23`). Exact-head post-merge `main` `e2e` run [`51292265803`](https://github.com/GBrooks1970/orangehrm-pim-automation/actions/runs/51292265803) passed (`3m7s`, Docker 7/7 + `deploy-pages` `9s`), live GitHub Pages (`https://gbrooks1970.github.io/orangehrm-pim-automation/`) returned HTTP `200` (`66,110` bytes — `Serenity Reports`), and Dependabot automatically closed superseded PRs `#55` and `#61` (zero open PRs remain). Plan closed (`status: implemented`, `delivered: "2026-12-23"`).
